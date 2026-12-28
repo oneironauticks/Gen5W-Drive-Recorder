@@ -72,18 +72,19 @@ public final class MapUpdate {
     private String state = "idle";                // idle checking downloading waiting(Wi-Fi) paused verifying copying failed
     private String problem = "";
     private long total, done;
+    private long lack;                            // with problem "space": how many bytes have to be freed
 
     private MapUpdate(Application app) {
         this.app = app;
         tiles = MapTiles.get(app);
         files = new MapFiles(app);
-        log = new MapLog(new File(files.dir(), "versions.txt"));
+        log = new MapLog(new File(files.home(), "versions.txt"));
         prefs = app.getSharedPreferences("map", Context.MODE_PRIVATE);
         HandlerThread t = new HandlerThread("map", Process.THREAD_PRIORITY_LESS_FAVORABLE);       // the screen waits for this: at BACKGROUND it hardly gets any CPU when the car is busy. Long work is done by map-work
         t.start();
         h = new Handler(t.getLooper());
         app.registerReceiver(new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { h.post(network); } }, new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
-        h.post(new Runnable() { @Override public void run() { noteOwned(); pick(); } });
+        h.post(new Runnable() { @Override public void run() { files.tidy(); noteOwned(); pick(); } });
     }
 
     public void setListener(Listener l) { listener = l; h.removeCallbacks(look); if (l != null) h.post(look); }
@@ -161,7 +162,7 @@ public final class MapUpdate {
     private void learned(Region r, long[] head) { prefs.edit().putLong("latest." + r.id, head[0]).putLong("latestSize." + r.id, head[1]).putLong("checked." + r.id, System.currentTimeMillis()).commit(); }
     private boolean fresh(Region r, long[] own) { return latest(r) > 0 && (own == null || latest(r) > own[0]); }
 
-    private File part() { return new File(files.dir(), region.id + ".part"); }
+    private File part() { return files.part(region); }
 
     /** Whether a download was requested and is not finished yet. Remembered per country, so it resumes after the app was closed. */
     private boolean wanted() { return region != null && prefs.getString("wanted", "").equals(region.id); }
@@ -260,11 +261,11 @@ public final class MapUpdate {
         if (worker != null) return;
         if (!wifi()) { set("waiting"); return; }
         final Region r = region;
-        final File part = part();
         problem = "";
-        done = part.length();
+        done = part().length();
         set("downloading");
         run(new Work() { @Override public String go() throws Exception {
+            File part = files.part(r);
             String tag = prefs.getString("etag." + r.id, "");
             WebResponse a = fetch(r, done, -1, done > 0 ? tag : null);
             boolean resumed = a.statusCode == 206 && done > 0;
@@ -274,7 +275,19 @@ public final class MapUpdate {
             long size = done + Long.parseLong(header(a, "Content-Length"));
             total = size;
             prefs.edit().putString("etag." + r.id, header(a, "ETag")).commit();
-            if (files.dir().getUsableSpace() < size - done + (100L << 20)) { a.body.close(); problem = "space"; return "failed"; }
+            if (resumed && !files.fits(part.getParentFile(), size - done)) {
+                a.body.close();
+                if (files.room(size) == null) { lack = files.lack(size - done); problem = "space"; return "failed"; }
+                part.delete(); done = 0;                             // this folder has filled up, but the other one has room for the whole map
+                return go();
+            }
+            if (!resumed) {
+                part.delete();
+                File dir = files.room(size);
+                if (dir == null) { a.body.close(); lack = files.lack(size); problem = "space"; return "failed"; }
+                Log.i(TAG, "to " + dir + ", " + (dir.getUsableSpace() >> 20) + " MB free");
+                part = new File(dir, part.getName());
+            }
             a.setReadTimeoutMillis(30000);
             long told = 0;
             try (InputStream in = a.body; FileOutputStream out = new FileOutputStream(part, resumed)) {
@@ -308,8 +321,8 @@ public final class MapUpdate {
         problem = ""; done = 0; total = from.length();
         set("copying");
         run(new Work() { @Override public String go() throws Exception {
-            File to = new File(files.dir(), r.id + ".usb");
-            if (files.dir().getUsableSpace() < from.length() + (100L << 20)) { problem = "space"; return "failed"; }
+            File to = files.copyTo(r, from.length());
+            if (to == null) { lack = files.lack(from.length()); problem = "space"; return "failed"; }
             long told = 0;
             try (InputStream in = new java.io.FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
                 byte[] b = new byte[1 << 18];
@@ -388,11 +401,11 @@ public final class MapUpdate {
             for (Region r : here()) choices.put(new JSONObject().put("id", r.id).put("name", r.name()).put("mb", r.mb));
             for (String id : new java.util.TreeSet<>(files.owned())) {
                 Region r = Region.byId(app, id);
-                if (r != null && r != region) others.put(version(r, Region.header(files.file(r))).put("part", new File(files.dir(), r.id + ".part").length()));
+                if (r != null && r != region) others.put(version(r, Region.header(files.file(r))).put("part", files.part(r).length()));
             }
             File stick = files.usb(region);
             JSONObject o = version(region, own).put("lat", region.lat()).put("lon", region.lon()).put("choices", choices).put("others", others).put("state", state).put("problem", problem)
-                    .put("wifi", wifi()).put("metered", metered()).put("usb", stick != null && (own == null || Region.header(stick)[0] > own[0])).put("done", done).put("total", total);
+                    .put("wifi", wifi()).put("metered", metered()).put("usb", stick != null && (own == null || Region.header(stick)[0] > own[0])).put("done", done).put("total", total).put("lack", lack);
             l.onMap(o.toString());
         } catch (JSONException e) { throw new RuntimeException(e); }
     }

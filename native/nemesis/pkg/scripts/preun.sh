@@ -5,4 +5,6 @@ APP=@APP_ID@
 [ -e /data/local/tmp/nemesis/stage/$APP ] && exit 0                              # the new version is unpacked there: an update
 grep -q -e uninstall -e wipe /proc/$PPID/cmdline || exit 0
 /system/bin/pm uninstall $APP
+# The maps on the large partition: Android does not know about them. They stay if the app could not be removed.
+[ -d /data/data/$APP ] || rm -r "/oem_data/${APP:?}" 2>/dev/null
 exit 0

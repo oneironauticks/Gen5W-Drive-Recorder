@@ -6,12 +6,14 @@
 APP=@APP_ID@
 LOG=/data/nemesis/logs/$APP; mkdir -p $LOG; exec >>$LOG/install.log 2>&1
 echo "== install"
-DIR=/data/data/$APP/files/maps
+# Two folders for maps, as in MapFiles.java: the large partition first, the app folder if that one cannot be used or is full.
+HOME_=/data/data/$APP/files/maps; KEEP_HOME=100          # MB left free there
+BIG=/oem_data/$APP; KEEP_BIG=500
 UID_=
 while read p u rest; do [ "$p" = "$APP" ] && UID_=$u; done < /data/system/packages.list
 
-free_mb() {
-	set -- $(df /data)           # Filesystem Size Used Free Blksize /data <size> <used> <free> <block>
+free_mb() {                      # free_mb </data or /oem_data>
+	set -- $(df $1)              # Filesystem Size Used Free Blksize /data <size> <used> <free> <block>
 	n=${9%?}; d=${n#*.}; [ "$d" = "$n" ] && d=0; d=${d%${d#?}}
 	case "$9" in
 		*G) echo $(( ${n%%.*} * 1024 + d * 102 )) ;;
@@ -21,25 +23,36 @@ free_mb() {
 	esac
 }
 place() {                        # place <file on the stick> <name>
-	from=$1; to="${DIR:?}/${2:?}"; tmp="${DIR:?}/${2:?}.usb"
+	from=$1
 	# A map the car already has may be newer (downloaded over Wi-Fi): leave it alone.
-	[ -s "$to" ] && { echo "$2: already in the car"; return; }
+	[ -s "$HOME_/$2" -o -s "$BIG/$2" ] && { echo "$2: already in the car"; return; }
 	grep -q "mapsforge binary OSM" "$from" || { echo "$2: not a map"; return; }
 	set -- "$2" $(ls -l "$from")        # <name> <perm> <user> <group> <size> ...
 	mb=${5%??????}                      # cut, not divided: a big map does not fit this shell's 32-bit numbers
-	[ $(free_mb) -lt $(( ${mb:-0} + 100 )) ] && { echo "$1: not enough space"; return; }
+	rm -f "${HOME_:?}/${1:?}.usb" "${BIG:?}/${1:?}.usb"          # left behind by a copy that was cut off
+	if [ -n "$BIG_OK" ] && [ $(free_mb /oem_data) -ge $(( ${mb:-0} + KEEP_BIG )) ]; then DIR=$BIG
+	elif [ $(free_mb /data) -ge $(( ${mb:-0} + KEEP_HOME )) ]; then DIR=$HOME_
+	else echo "$1: not enough space"; return; fi
+	to="${DIR:?}/${1:?}"; tmp="$to.usb"
 	cp "$from" "$tmp"
 	a=$(md5 "$from"); b=$(md5 "$tmp")
 	if [ -n "$a" ] && [ "${a%% *}" = "${b%% *}" ]; then
 		mv "$tmp" "$to"
 		chown $UID_:$UID_ "$to"; chmod 0600 "$to"
-		echo "$1: placed"
+		echo "$1: placed in $DIR"
 	else
-		rm -f "${DIR:?}/${1:?}.usb"; echo "$1: copy failed"
+		rm -f "${tmp:?}"; echo "$1: copy failed"
 	fi
 }
 if [ -n "$UID_" ]; then
-	mkdir -p $DIR
+	mkdir -p $HOME_
+	# Any app may write to /oem_data, so a link with our name is not followed. Not mounted or no df line for it: only the app folder is used.
+	BIG_OK=
+	set -- $(df /oem_data 2>/dev/null)
+	if [ "$6" = /oem_data ] && [ ! -L $BIG ] && { [ -d $BIG ] || mkdir $BIG; }; then
+		BIG_OK=1; chown $UID_:$UID_ $BIG; chmod 0700 $BIG
+		for f in $BIG/*.map; do [ -f "$f" ] && chown $UID_:$UID_ "$f"; done          # the app has a new user ID after it was removed in another way
+	fi
 	found=
 	for f in /storage/usb*/*.map; do
 		[ -s "$f" ] || continue
@@ -48,8 +61,8 @@ if [ -n "$UID_" ]; then
 		found=1; place "$f" "$n"
 	done
 	[ -n "$found" ] || echo "no map: put <id>.map at the top of the stick, or get it in the app over Wi-Fi"
-	chown $UID_:$UID_ /data/data/$APP/files $DIR
-	chmod 0771 /data/data/$APP/files; chmod 0700 $DIR
+	chown $UID_:$UID_ /data/data/$APP/files $HOME_
+	chmod 0771 /data/data/$APP/files; chmod 0700 $HOME_
 else
 	echo "app not installed"
 fi

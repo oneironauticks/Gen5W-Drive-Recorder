@@ -15,11 +15,11 @@ final class Atlas {
     }
     /** The map of this place. With an empty id the country is unknown (problem "") or not on the list ("place") */
     final One here; final One[] choices, others;
-    final boolean wifi, metered, usb, placed; final String state, problem; final long done, total; final double lat, lon;
+    final boolean wifi, metered, usb, placed; final String state, problem; final long done, total, lack; final double lat, lon;
 
     Atlas(JSONObject o) {
         here = new One(o); choices = all(o.optJSONArray("choices")); others = all(o.optJSONArray("others"));
-        wifi = o.optBoolean("wifi"); metered = o.optBoolean("metered"); usb = o.optBoolean("usb"); state = o.optString("state"); problem = o.optString("problem"); done = o.optLong("done"); total = o.optLong("total");
+        wifi = o.optBoolean("wifi"); metered = o.optBoolean("metered"); usb = o.optBoolean("usb"); state = o.optString("state"); problem = o.optString("problem"); done = o.optLong("done"); total = o.optLong("total"); lack = o.optLong("lack");
         placed = o.has("lat"); lat = o.optDouble("lat") / 1e6; lon = o.optDouble("lon") / 1e6;
     }
     private static One[] all(JSONArray a) { One[] l = new One[a == null ? 0 : a.length()]; for (int i = 0; i < l.length; i++) l[i] = new One(a.optJSONObject(i)); return l; }

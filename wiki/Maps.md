@@ -5,9 +5,22 @@ The app draws OpenStreetMap maps stored in the car, so it needs no internet whil
 There are 401 maps. Most countries have one each. Large ones such as the US, Germany and Japan are split into states or regions. You can look up every name and size in the [map list](Map-list).
 
 ## How much fits
-**The car holds about 500 MB of maps in total** (measured on an EV6), so pick only the places you will drive in. To add a map, you need 100 MB of free space on top of the size of the map. 40 maps are over 500 MB by themselves, including California (897 MB) and Norway (1.8 GB).
+**All your maps together can take up about 2 GB.** This is an estimate that hasn't been checked in a car yet, and it depends on what else is installed. Pick only the places you will drive in.
 
-You can't delete a map in the app. Uninstalling the app removes all of them, but it deletes your recordings too.
+Since version 1.0.1 the app keeps maps in one of two places:
+
+| Place | Size | Used when |
+|---|---|---|
+| `/oem_data` | 3 GiB, with few stock files on it | It has room for the map and 500 MB more |
+| `/data` | 1 GiB, shared by all apps | `/oem_data` is too full or can't be used. The map needs 100 MB more than its size |
+
+You can see how much is free in NEMESIS Manager, under Settings > Storage. NEMESIS stands for `/oem_data` there, and Android for `/data`.
+
+During an update the old map stays until the new one is ready, so the car needs room for both. A very large map such as Norway (1.8 GB) may fit but leave no room for its own update.
+
+Version 1.0.0 only used `/data`, where many large maps didn't fit. Maps you installed with it keep working and move to `/oem_data` the next time you update them.
+
+You can't delete a map in the app. Uninstalling the app with NEMESIS removes all of them, but it deletes your recordings too.
 
 ## Download in the car
 1. Connect the car to Wi-Fi.
@@ -47,8 +60,8 @@ Go into a region and add countries or states one at a time. You can't download a
 | A region, such as `germany` | Goes into that region |
 | Enter | Goes back, or finishes if you are in the first list |
 
-- Your picks stay when you move to another region. After each one the tool shows the total size, and it warns you when the total goes over 500 MB.
-- `*` marks maps you already have. `!` marks a single map over 500 MB.
+- Your picks stay when you move to another region. After each one the tool shows the total size, and it warns you when the total goes over 2000 MB.
+- `*` marks maps you already have. `!` marks a single map over 2000 MB.
 - `georgia` is both a country and a US state, so the tool asks which one you mean. You can skip the question by typing `europe/georgia` for the country or `us-georgia` for the state.
 - Downloaded maps stay in the `map` folder. You can copy them from there straight to a USB drive.
 - You can't get less than one whole map, for example only part of California.

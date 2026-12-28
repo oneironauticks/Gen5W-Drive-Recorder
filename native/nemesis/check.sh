@@ -53,7 +53,7 @@ cc -w -O1 -D_DARWIN_C_SOURCE -I$R/src -include $R/src/shim.h -o $R/nemesis $R/sr
 # ---- only commands the car has. The output looks like toolbox ----
 for c in cp mv rm mkdir cat chmod grep sleep; do ln -s $(PATH=/bin:/usr/bin which $c) $B/$c; done; ln -s /bin/bash $B/sh
 printf '#!/bin/bash\n/sbin/md5 -q "$1" | while read s; do echo "$s  $1"; done\n' > $B/md5
-printf '#!/bin/bash\necho "Filesystem               Size     Used     Free   Blksize"; echo "/data  5.0G  1.2G  $(/bin/cat '$R'/free)  4096"\n' > $B/df
+printf '#!/bin/bash\nf='$R'/free; case $1 in */oem_data) f=$f-big; [ -f $f ] || { echo "$1: No such file or directory" >&2; exit 1; } ;; esac\necho "Filesystem               Size     Used     Free   Blksize"; echo "$1  5.0G  1.2G  $(/bin/cat $f)  4096"\n' > $B/df
 printf '#!/bin/bash\necho "chown $*" >> '$R'/calls\n' > $B/chown
 printf '#!/bin/bash\necho "am $*" >> '$R'/calls\n' > $B/am
 printf '#!/bin/bash\necho "logcat $*" >> '$R'/calls\n' > $B/logcat
@@ -70,7 +70,7 @@ esac
 P
 chmod +x $B/{ls,md5,df,chown,am,pm,logcat}
 # a zip with the paths in the package scripts changed too
-mkdir $R/pkg; (cd $R/pkg; unzip -q "$U/$ID.zip"; for f in scripts/*.sh bin/*.sh svc/*.sh; do sed -i '' "s#:/system/bin:#:$B:#; s#/system/bin/am#$B/am#g; s#/system/bin/pm#$B/pm#g; s#/data/#$R/data/#g; s#/storage/#$R/storage/#g; s# /data)# $R/data)#; s#/proc/\$PPID/cmdline#$R/proc/parent#" $f; done; zip -q -0 -r -X -D $R/p.zip .)
+mkdir $R/pkg; (cd $R/pkg; unzip -q "$U/$ID.zip"; for f in scripts/*.sh bin/*.sh svc/*.sh; do sed -i '' "s#:/system/bin:#:$B:#; s#/system/bin/am#$B/am#g; s#/system/bin/pm#$B/pm#g; s#/data/#$R/data/#g; s#/storage/#$R/storage/#g; s# /data)# $R/data)#; s#/oem_data#$R/oem_data#g; s#/proc/\$PPID/cmdline#$R/proc/parent#" $f; done; zip -q -0 -r -X -D $R/p.zip .)
 fake() { { printf 'mapsforge binary OSM\0\0\1'; /usr/bin/head -c 3000000 /dev/urandom; } > "$1"; }
 USB=$R/storage/usb0; D=$R/data/data/$ID; M=$D/files/maps; T=$D/databases/trips; L=$R/data/nemesis/logs/$ID/install.log
 mkdir -p ${L%/*}; fake $USB/kanto.map; fake $USB/taiwan.map
@@ -94,13 +94,24 @@ run uninstall $ID; rc=$?; ok "제거: 앱과 기록이 지워짐" '[ $rc = 0 ] &
 ok "제거: 로그 기록기와 로그도 빠짐(1.17.4부터)" '! grep -q "$ID/log" $R/data/nemesis/services.db && [ ! -e ${L%/*} ]'
 mv $USB/*.map $R/; run install $R/p.zip; rc=$?; ok "USB에 지도가 없어도 설치" '[ $rc = 0 ] && grep -q "no map: put" $L'
 mv $R/taiwan.map $USB/; echo 3G > $R/free; run install --update $R/p.zip; ok "나중에 지도만 USB에 담아 와도 넣는다" 'cmp -s $M/taiwan.map $USB/taiwan.map'
+# ---- a car with /oem_data: maps go there first. Everything above ran without it, as in a car where it cannot be used ----
+G=$R/oem_data/$ID; mkdir -p $R/oem_data; echo 3.0G > $R/free-big; echo 379.4M > $R/free; mv $R/kanto.map $USB/
+run install --update $R/p.zip; ok "큰 저장소: 새 지도는 그리로, 앱 폴더에 있던 지도는 그대로" 'cmp -s $G/kanto.map $USB/kanto.map && [ ! -e $M/kanto.map ] && [ -s $M/taiwan.map ] && [ ! -e $G/taiwan.map ] && grep -q "taiwan.map: already in the car" $L && grep -q "chown 10057:10057 $G/kanto.map" $R/calls && grep -q "chown 10057:10057 $G\$" $R/calls'
+run install --update $R/p.zip; ok "큰 저장소: 거기 있는 지도도 다시 넣지 않는다" 'grep -q "kanto.map: already in the car" $L && [ ! -e $M/kanto.map ]'
+rm $M/taiwan.map; echo 501.9M > $R/free-big; run install --update $R/p.zip; ok "큰 저장소에 500 MB가 안 남으면 앱 폴더에" 'cmp -s $M/taiwan.map $USB/taiwan.map && [ ! -e $G/taiwan.map ]'
+rm $M/taiwan.map; echo 80M > $R/free; run install --update $R/p.zip; ok "둘 다 모자라면 건너뛴다" '[ ! -e $M/taiwan.map ] && [ ! -e $G/taiwan.map ] && [ ! -e $G/taiwan.map.usb ] && grep -q "taiwan.map: not enough space" $L'
+: > $R/calls; run uninstall $ID; rc=$?; ok "제거: 큰 저장소의 지도도 지워지고 다른 것은 그대로" '[ $rc = 0 ] && [ ! -e $G ] && [ -d $R/oem_data ]'
+mkdir $R/other; echo keep > $R/other/x; ln -s $R/other $G; echo 3.0G > $R/free-big; echo 379.4M > $R/free; : > $R/calls; run install $R/p.zip; ok "같은 이름의 링크가 있으면 따라가지 않고 앱 폴더에" 'cmp -s $M/kanto.map $USB/kanto.map && [ "$(ls $R/other)" = x ] && ! grep -q oem_data $R/calls'
+run uninstall $ID; ok "제거: 링크만 지우고 가리키던 곳은 그대로" '[ ! -L $G ] && [ -s $R/other/x ]'
+rm $R/free-big
 # ---- the release folder as it is: with the real map ----
 ok "배포 폴더: 지도 말고는 NEMESIS.data와 그것이 가리키는 zip 두 개뿐" '[ "$(cd "$U" && find . -type f ! -name .DS_Store ! -name "*.map" | LC_ALL=C sort | tr "\n" " ")" = "./NEMESIS.data ./$ID.zip " ] && grep -qx "path=$ID.zip" "$U/NEMESIS.data"'
 REAL=$(cd "$U" && echo *.map); if [ "$REAL" != "*.map" ]; then
 	set -- $REAL; ONE=$1; rm -f $USB/*.map; for f in $REAL; do cp -c "$U/$f" $USB/; done; echo 379.4M > $R/free
 	same() { for f in $REAL; do cmp -s $M/$f "$U/$f" || return 1; done; }
-	run uninstall $ID; run install $R/p.zip; rc=$?; ok "배포 폴더($REAL): 지도가 없는 차에 지도까지" '[ $rc = 0 ] && same && grep -q "$ONE: placed" $L'
+	[ ! -d $D ] || run uninstall $ID; run install $R/p.zip; rc=$?; ok "배포 폴더($REAL): 지도가 없는 차에 지도까지" '[ $rc = 0 ] && same && grep -q "$ONE: placed in $M" $L'
 	run install --update $R/p.zip; ok "배포 폴더: 업데이트 때는 차의 지도를 그대로 둔다" 'grep -q "$ONE: already in the car" $L && cmp -s $M/$ONE "$U/$ONE"'
+	run uninstall $ID; echo 3.0G > $R/free-big; run install $R/p.zip; ok "배포 폴더: 큰 저장소가 있으면 그리로" 'cmp -s $G/$ONE "$U/$ONE" && [ ! -e $M/$ONE ]'; rm $R/free-big
 	run uninstall $ID; echo 90M > $R/free; run install $R/p.zip; rc=$?; ok "배포 폴더: 공간이 모자라면 앱만" '[ $rc = 0 ] && [ ! -e $M/$ONE ] && [ ! -e $M/$ONE.usb ] && grep -q "$ONE: not enough space" $L'
 fi
 # ---- logs: do the recorder and the log collector know the ones of this app too ----

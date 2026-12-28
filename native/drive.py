@@ -90,7 +90,7 @@ def says(b): return struct.unpack('>q', b[28:36])[0]                     # the s
 def whole(f): return f.is_file() and is_map(head(f)) and says(head(f)) == f.stat().st_size
 def held(): return [f for f in sorted(MAPS.glob('*.map')) if whole(f)]
 def file(r): return MAPS / (r['id'] + '.map')
-ROOM = 500                                                               # MB. The app storage of the EV6 is 992 MB, and with the map of South Korea on it 379 to 599 MB were free. The installer leaves 100 MB
+ROOM = 2000                                                              # MB, an estimate. Maps go to /oem_data (3 GiB). The app and the installer leave 500 MB of it free, and NEMESIS and the stock software use some
 def label(r): return f"{r['name']}({r['id']})"
 def made(f): return time.strftime('%Y-%m-%d', time.gmtime(struct.unpack('>q', head(f)[36:44])[0] / 1000))
 

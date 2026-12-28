@@ -68,7 +68,7 @@ public final class MapTiles {
         using.writeLock().lock();
         try {
             synchronized (this) { for (String theme : new String[] { "dark", "light" }) { Open o = open.remove(r.id + "/" + theme); if (o != null) o.map.close(); } }
-            if (!fresh.renameTo(files.file(r))) throw new IOException("cannot replace");
+            files.place(r, fresh);
             wipe(new File(cache, r.id));
         } finally { using.writeLock().unlock(); }
     }

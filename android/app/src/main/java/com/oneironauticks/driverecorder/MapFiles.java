@@ -4,23 +4,71 @@ import android.content.Context;
 import android.os.Environment;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Where the map files are: one per country, maps/<country>.map in the app folder. On a USB drive, <country>.map in the top folder. */
+/**
+ * Where the map files are: one per country, named <country>.map, in one of two folders.
+ * big: /oem_data/<app ID>. That partition has 3 GiB and the stock software keeps little more than settings there, so new maps go here first.
+ * home: maps/ in the app folder. All apps share the 1 GiB of /data. For cars where big cannot be used or is full, and for the maps version 1.0.0 put there.
+ * On a USB drive, <country>.map is in the top folder.
+ */
 final class MapFiles {
     private static final String END = ".map";
-    /** Where USB drives are mounted. Tests change this. */
+    /** Space left free: on /oem_data for the settings of the car and for NEMESIS, on /data for the other apps. The installer (post.sh) uses the same numbers. */
+    static final long KEEP_BIG = 500L << 20, KEEP_HOME = 100L << 20;
+    /** Where USB drives are mounted, and the large partition. Tests change these. */
     static String[] roots = { "/storage", "/mnt" };
-    private final File dir;
-    MapFiles(Context c) { dir = new File(c.getFilesDir(), "maps"); }
+    static File oem = new File("/oem_data");
+    private final File home, big;
+    MapFiles(Context c) { home = new File(c.getFilesDir(), "maps"); big = new File(oem, c.getPackageName()); }
 
-    File dir() { dir.mkdirs(); return dir; }
-    File file(Region r) { return new File(dir, r.id + END); }
+    File home() { home.mkdirs(); return home; }
+    /** The map of this country, or the place where it would be. */
+    File file(Region r) { return find(r.id + END); }
+    /** Its unfinished download, or the place where it would be. */
+    File part(Region r) { return find(r.id + ".part"); }
+    private File find(String name) { File f = new File(big, name); return f.length() > 0 ? f : new File(home, name); }
     /** The countries whose maps are here. */
-    Set<String> owned() { return ids(dir); }
+    Set<String> owned() { Set<String> s = ids(big); s.addAll(ids(home)); return s; }
+
+    /** How many bytes of maps this folder can still take. */
+    private long spare(File dir) {
+        if (!dir.equals(big)) return home().getUsableSpace() - KEEP_HOME;
+        return (big.isDirectory() || big.mkdir()) && big.canWrite() ? big.getUsableSpace() - KEEP_BIG : Long.MIN_VALUE;
+    }
+    boolean fits(File dir, long size) { return spare(dir) >= size; }
+    /** The folder for a new file of this size. null if there is no room for it. */
+    File room(long size) { return fits(big, size) ? big : fits(home, size) ? home : null; }
+    /** How many bytes have to be freed before a file of this size fits. */
+    long lack(long size) { return size - Math.max(spare(big), spare(home)); }
+
+    /** Turns a checked file into the map of this country. It stays in its folder, and an older map in the other folder is deleted. */
+    void place(Region r, File fresh) throws IOException {
+        File to = new File(fresh.getParentFile(), r.id + END);
+        if (!fresh.renameTo(to)) throw new IOException("cannot replace");
+        new File(to.getParentFile().equals(big) ? home : big, r.id + END).delete();
+    }
+    /** If the power went off inside place, both folders have a map of the same country: only the newer one stays. */
+    void tidy() {
+        Set<String> twice = ids(big);
+        twice.retainAll(ids(home));
+        for (String id : twice) {
+            File a = new File(big, id + END), b = new File(home, id + END);
+            long[] x = Region.header(a), y = Region.header(b);
+            (x == null || y != null && y[0] > x[0] ? a : b).delete();
+        }
+    }
+    /** An empty place to copy to from a USB drive. What an interrupted copy left behind is deleted first. null if there is no room. */
+    File copyTo(Region r, long size) {
+        String name = r.id + ".usb";
+        new File(big, name).delete(); new File(home, name).delete();
+        File dir = room(size);
+        return dir == null ? null : new File(dir, name);
+    }
 
     private static List<File> usbDirs() {
         List<File> l = new ArrayList<>();

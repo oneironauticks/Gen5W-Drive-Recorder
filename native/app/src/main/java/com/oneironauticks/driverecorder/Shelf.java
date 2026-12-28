@@ -47,7 +47,7 @@ final class Shelf extends Hud {
         else f.button("mapCheck", Words.say("지금 확인", "Check now"), Skin.REFRESH, false, m.wifi);
         if (m.usb) f.button("mapUsb", usb(), Skin.USB, false, true);
         f.text(m.problem.equals("network") ? Words.say("받지 못했습니다. 연결을 확인하고 다시 해 보세요.", "Download failed. Check the connection and try again.")
-                : m.problem.equals("space") ? Words.say("저장 공간이 부족합니다. 약 " + mb(m.total - m.done + 1e8) + "를 비워 주세요.", "Not enough storage. Free up about " + mb(m.total - m.done + 1e8) + ".")
+                : m.problem.equals("space") ? Words.say("저장 공간이 부족합니다. 약 " + mb(m.lack) + "를 비워 주세요.", "Not enough storage. Free up about " + mb(m.lack) + ".")
                 : !m.wifi ? Words.say("와이파이에 연결하면 받을 수 있습니다", "Connect to Wi-Fi to download")
                 : m.metered && get ? metered(mb(Math.max(0, (m.total > 0 ? m.total : m.here.mb * 1e6) - m.done))) : "", 20, ink, 0);
     }
