@@ -18,9 +18,11 @@ The first map downloads by itself if only one map covers your location and the W
 The app only offers the map for where you are now. To add another place ahead of time, use USB.
 
 ## Install from USB
+To get a map file, click its size in the [map list](Map-list). The map of South Korea is also in the [Maps release](../releases/tag/maps).
+
 Put the map files at the top level of the USB drive, next to `NEMESIS.data` and the zip file, and install as usual. The maps are installed along with the app.
 
-- Keep the original file names, such as `south-korea.map`.
+- Keep the original file names, such as `south-korea.map`. The only exception is the US state of Georgia. Its file has the same name as the country's, so rename it to `us-georgia.map`.
 - Maps that are already in the car stay as they are.
 - Maps are copied in order of file name. If one doesn't fit, it is skipped and the app is installed anyway.
 
