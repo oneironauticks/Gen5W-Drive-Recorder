@@ -114,7 +114,7 @@ class Test(unittest.TestCase):
         for own in [True] + [False] * bool(drive.nemesis()):                                                         # our own packing and the NEMESIS assembler give the same result
           with (unittest.mock.patch.object(drive, 'nemesis', lambda: None) if own else contextlib.nullcontext()), contextlib.redirect_stdout(io.StringIO()): drive.bundle(s.dir / 'z.zip', ['a', 'b'])
           with zipfile.ZipFile(s.dir / 'z.zip') as z:
-            s.assertEqual({i.filename: i.external_attr >> 16 for i in z.infolist()}, {'NEMESIS.data': 0o100644, 'scripts/post.sh': 0o100755, 'app/drive.apk': 0o100644, 'maps.txt': 0o100644})
+            s.assertEqual({i.filename: i.external_attr >> 16 for i in z.infolist()}, {'NEMESIS.data': 0o100644, 'scripts/post.sh': 0o100755, 'app/drive.apk': 0o100644, 'icon.png': 0o100644, 'maps.txt': 0o100644}); s.assertTrue(z.read('icon.png').startswith(b'\x89PNG\r\n'))      # line breaks are not touched in a picture
             s.assertEqual(z.read('scripts/post.sh'), b'#!/system/bin/sh\nAPP=com.other.car\n'); s.assertEqual(z.read('app/drive.apk'), b'PK\r\n\x00'); s.assertEqual(z.read('maps.txt'), b'a\nb\n')
         s.assertEqual((drive.app_id(), drive.version()), ('com.other.car', '1.2.3'))
         for wrong in ('id=nodot', 'id=com.1car', 'id=', 'name=x'):

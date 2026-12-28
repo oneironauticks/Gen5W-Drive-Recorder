@@ -80,6 +80,7 @@ run install $R/p.zip; rc=$?
 ok "설치: 성공" '[ $rc = 0 ]'
 ok "설치: USB의 지도를 넣고 주인은 앱" 'cmp -s $M/kanto.map $USB/kanto.map && cmp -s $M/taiwan.map $USB/taiwan.map && grep -q "chown 10057:10057 $M/taiwan.map" $R/calls && [ ! -e $M/taiwan.map.usb ]'
 ok "설치: 로그 기록기가 등록되고 바로 돎" 'grep -q "$ID/log" $R/data/nemesis/services.db && { sleep 1; grep -q "logcat .*/logs/$ID/drive-log.txt -r1024 -n 4 -s Recorder:D" $R/calls; }'
+ok "설치: Manager 목록에 우리 아이콘" 'i=$(sed -n "s/^favicon=//p" $R/data/nemesis/apps/$ID/NEMESIS.data); [ -n "$i" ] && cmp -s "$R/data/nemesis/apps/$ID/$i" "$S/../app/src/main/res/drawable-hdpi/icon.png"'
 ok "설치: 기록 준비(클래스 이름을 다 적어서)" 'grep -q "am startservice -n $ID/com.oneironauticks.driverecorder.RecorderService" $R/calls'
 ok "빠진 명령이나 문법 오류 없음" '! grep -qiE "not found|syntax|No such|expected" $L $R/out'
 echo "주행 기록" > $T; fake $R/own.map; cp $R/own.map $M/kanto.map; : > $R/calls

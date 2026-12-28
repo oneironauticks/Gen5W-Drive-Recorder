@@ -34,6 +34,7 @@ export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
 | `package-version` | 숫자와 점만 씁니다 |
 | `short-desc`, `changelog` | 64자까지. `changelog`에는 이번 버전에서 바뀐 점을 한 줄로 쓰고, 없어도 됩니다 |
 | `detailed-desc` | 256자까지 |
+| `favicon` | `icon.png`. NEMESIS Manager에 나오는 아이콘입니다. 빌드할 때 앱 아이콘 `native/app/src/main/res/drawable-hdpi/icon.png`(162 x 162)를 복사하므로 그 파일만 바꾸면 됩니다. 원본 그림은 `native/doc/icon.svg`입니다 |
 | `depends` | 쓰지 않습니다. `[setting.N]`처럼 1.18.0에 새로 생긴 기능을 쓰게 되면 `usb-handler@>=1.18.0`을 넣습니다 |
 | `[app.N]`의 `package`, `component` | **쓰지 않습니다.** 넣으면 업데이트할 때마다 앱을 지웠다가 다시 설치해서 주행 기록이 사라집니다 |
 

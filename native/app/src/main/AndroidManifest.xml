@@ -11,7 +11,7 @@
     <!-- read maps brought on a USB drive (MapFiles.usb). On 4.4, /storage cannot be seen without this permission -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
-    <application android:label="@string/app" android:allowBackup="false" android:hardwareAccelerated="true">
+    <application android:icon="@drawable/icon" android:label="@string/app" android:allowBackup="false" android:hardwareAccelerated="true">
         <uses-library android:name="automotive" android:required="false" />
         <uses-library android:name="com.hkmc.ext.hcan" android:required="false" />
         <!-- NoTitleBar (not fullscreen): the car shows its top bar (back, home) as well -->

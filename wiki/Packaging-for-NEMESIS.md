@@ -34,6 +34,7 @@ These rules apply to `native/nemesis/pkg/NEMESIS.data`:
 | `package-version` | Only numbers joined by dots |
 | `short-desc`, `changelog` | Up to 64 characters. `changelog` is an optional line about what changed in this version |
 | `detailed-desc` | Up to 256 characters |
+| `favicon` | `icon.png`, the icon in NEMESIS Manager. The build copies it from the app's own icon, `native/app/src/main/res/drawable-hdpi/icon.png` (162 x 162), so replace only that file. The drawing is `native/doc/icon.svg` |
 | `depends` | Leave it out. If you start using something new in 1.18.0, such as `[setting.N]`, write `usb-handler@>=1.18.0` |
 | `package`, `component` in `[app.N]` | **Leave them out.** Otherwise every update uninstalls the app first and the recordings are lost |
 

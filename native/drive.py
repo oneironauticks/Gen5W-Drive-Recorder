@@ -285,6 +285,7 @@ def stage(to, ids):
             o = to / f.relative_to(PKG); o.parent.mkdir(parents=True, exist_ok=True); o.write_bytes(f.read_bytes().replace(b'\r\n', b'\n').replace(b'@APP_ID@', app_id().encode()))
             if o.suffix == '.sh': o.chmod(0o755)
     (to / 'app').mkdir(exist_ok=True); shutil.copyfile(APK, to / 'app/drive.apk')
+    shutil.copyfile(HERE / 'app/src/main/res/drawable-hdpi/icon.png', to / 'icon.png')             # favicon= in NEMESIS.data: the app's own icon (drawn from doc/icon.svg)
     (to / 'maps.txt').write_bytes(''.join(i + '\n' for i in ids).encode())       # the countries the app knows. post.sh looks for these names on the USB drive
 
 def bundle(to, ids):
