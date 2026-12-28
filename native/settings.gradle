@@ -1,0 +1,3 @@
+pluginManagement { repositories { google(); mavenCentral() } }
+rootProject.name = 'gen5w-drive-native'
+include ':app'

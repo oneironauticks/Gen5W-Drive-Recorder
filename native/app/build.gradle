@@ -1,0 +1,54 @@
+plugins { id 'com.android.application' }
+repositories { google(); mavenCentral() }
+
+def shared = '../../android/app/src/main', made = layout.buildDirectory.dir('shared').get().asFile
+
+// The code that records, calculates and downloads maps is in ../android and is pulled in at every build. The org.mozilla.geckoview called by the map downloads (MapUpdate) belongs to this app
+tasks.register('shareCode', Sync) {
+    from("$shared/java") { include 'com/oneironauticks/driverecorder/*.java' }
+    into new File(made, 'java')
+}
+// the colors of the map and the list of countries too
+// the license notices must be distributed with the app: assets/legal
+tasks.register('shareAssets', Sync) {
+    from("$shared/assets") { include 'map/*.xml', 'map/regions.json', 'map/borders.bin' }
+    from('../..') { include 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses/*.txt'; into 'legal' }
+    into new File(made, 'assets')
+}
+// native parts of the map library (splitting building roofs, matrices)
+tasks.register('shareLibs', Sync) { from(zipTree('../libs/vtm-android-0.16.0-natives-armeabi-v7a.jar')) { include 'lib/**/*.so'; eachFile { path = path.substring(4) } }; includeEmptyDirs = false; into new File(made, 'jni') }
+preBuild.dependsOn 'shareCode', 'shareAssets', 'shareLibs'
+
+android {
+    namespace 'com.oneironauticks.driverecorder'
+    compileSdk 35
+    buildToolsVersion '35.0.1'                                  // one is enough, the same as for packing (TOOLS in drive.py)
+    defaultConfig {
+        minSdk 19
+        //noinspection ExpiredTargetSdkVersion
+        targetSdk 19
+        // The app ID and version are written only as id and package-version in nemesis/pkg/NEMESIS.data. 1.0.0 -> 10000, 1.2.3 -> 10203
+        def about = file('../nemesis/pkg/NEMESIS.data').text
+        applicationId = (about =~ /(?m)^id=(\S+)\s*$/)[0][1]
+        versionName = (about =~ /(?m)^package-version=(\d+\.\d+\.\d+)\s*$/)[0][1]
+        versionCode = versionName.tokenize('.').inject(0) { a, n -> a * 100 + (n as int) }
+        ndk { abiFilters 'armeabi-v7a' }
+    }
+    sourceSets { main { java.srcDirs += new File(made, 'java'); assets.srcDirs += new File(made, 'assets'); jniLibs.srcDirs += new File(made, 'jni') } }
+    buildTypes { debug { debuggable false } }                    // 4.4 checks every native call of a debug app. The signature stays the same
+    androidResources { noCompress 'ttf' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    packagingOptions { jniLibs { useLegacyPackaging true } }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    // org.mapsforge:vtm and vtm-android 0.16.0 from Maven Central. The last version that supports Android 4.4
+    implementation files('../libs/vtm-0.16.0.jar', '../libs/vtm-android-0.16.0.jar')
+    implementation 'com.caverock:androidsvg:1.4'
+    implementation 'org.slf4j:slf4j-api:1.7.30'
+    implementation 'org.mapsforge:mapsforge-core:0.16.0'         // reading the map to follow the road in a tunnel (RoadMap)
+    implementation 'org.mapsforge:mapsforge-map-reader:0.16.0'
+    implementation 'org.mapsforge:mapsforge-map-android:0.16.0'  // only draws the map in the shared photo (MapTiles)
+    compileOnly files('../../android/stubs.jar')                 // stubs of the stock classes
+}

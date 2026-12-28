@@ -1,0 +1,59 @@
+English | [한국어](NEMESIS-패키지-규칙)
+
+Read this page if you change the app or its package. You don't need it just to build.
+
+The package, its install scripts and the checks follow NEMESIS 1.18.0. Before you change them, read [Packages](https://github.com/xwtk/hmg_nemesis/wiki/Packages) and [Install-Internals](https://github.com/xwtk/hmg_nemesis/wiki/Install-Internals) in the NEMESIS wiki. If something is unclear, look it up in the 1.18.0 source and don't rely on an older one.
+
+## Version
+Edit only the `package-version` line in `native/nemesis/pkg/NEMESIS.data`. The app takes its version from there too. Use three numbers joined by dots, such as `1.2.3`. The last two can't be higher than 99.
+
+## App ID
+If you adapt the app for another car, or want to keep your build separate from the releases, give it its own ID. Edit only the `id` line in `native/nemesis/pkg/NEMESIS.data`. The app, the file name on the USB drive and the scripts in the car all take the ID from there. It is made of lowercase words joined by dots, such as `com.example.mydrive`.
+
+- Choose the ID **before you install the app in the car for the first time.** If you change it later, the car sees a different app. The old one stays installed, and its recordings and maps don't carry over.
+- Change the name too, or the car will show two apps with the same name. NEMESIS shows the `name` from the same file. The app list shows `app` from `native/app/src/main/res/values/strings.xml`.
+- If you install both apps, both of them record, and each keeps its own maps.
+
+If the ID is the same but the [signing key](Signing-key) is different, the car refuses the update.
+
+## The NEMESIS packager
+The build uses the packager that comes with NEMESIS, `tools/make_nemesis_package.py`. Set `NEMESIS_SRC` to the `NEMESIS Source/native` folder of the 1.18.0 source:
+```bash
+export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
+```
+- `./drive.py check` tells you whether the tool found it.
+- If the source isn't there, the tool says so and makes a package with the same contents itself. **If you changed anything in `native/nemesis/pkg`, build the package on a computer that has the source.**
+- If the source is older than 1.18.0, the build stops.
+
+## Package description
+These rules apply to `native/nemesis/pkg/NEMESIS.data`:
+
+| Entry | Rule |
+|---|---|
+| `version` | `1.2`. NEMESIS treats anything lower as an old package that modifies `/system`. 1.3 is needed only for LivePatch |
+| `package-version` | Only numbers joined by dots |
+| `short-desc`, `changelog` | Up to 64 characters. `changelog` is an optional line about what changed in this version |
+| `detailed-desc` | Up to 256 characters |
+| `depends` | Leave it out. If you start using something new in 1.18.0, such as `[setting.N]`, write `usb-handler@>=1.18.0` |
+| `package`, `component` in `[app.N]` | **Leave them out.** Otherwise every update uninstalls the app first and the recordings are lost |
+
+## Install scripts
+- Start with `#!/system/bin/sh` and use only commands from the car's toolbox.
+- Don't change `/system`, and don't use `remount`.
+- `preun.sh` runs both when the package is updated and when it is removed. Let it uninstall the app only if you are sure the package is being removed.
+
+## How 1.18.0 installs
+- It looks only at the USB drive at `/storage/usb0`. It copies the zip into the car and installs it from there.
+- If an update fails, it reinstalls the old version.
+- Removing the app also deletes its log folder, `/data/nemesis/logs/<app ID>`. Copy any logs you need first.
+
+## Test the package
+`native/nemesis/check.sh` (macOS only) takes the installer from the 1.18.0 source and uses it to install, update and remove the package in `dist/drive-recorder`. It also tries an update that should be refused.
+
+Run it whenever you change `native/nemesis/pkg`. The packager checks only the description, so it won't notice if a file named there is missing. The test only imitates LivePatch and the install queue.
+
+## Moving to a newer NEMESIS
+1. In the NEMESIS wiki, read what changed about packages and installation.
+2. Get the new source. Update the version in `NEMESIS` in `native/drive.py`, then the source location and version check in `native/nemesis/check.sh`.
+3. Run `build`, then `native/nemesis/check.sh`. If it doesn't compile, the installer probably has new functions. Add them to the list of empty functions in `check.sh`.
+4. Update the version on this page and in the README.

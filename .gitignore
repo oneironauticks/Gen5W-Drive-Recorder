@@ -1,0 +1,30 @@
+# made by the build
+/native/.gradle/
+/native/build/
+/native/app/build/
+/native/dist/
+__pycache__/
+
+# downloaded maps
+/map/
+
+# never upload a signing key
+*.keystore
+*.jks
+*.p12
+*.pem
+
+# the built app and maps go to the releases; logs of the car and drive records are never uploaded anywhere
+*.apk
+*.zip
+*.map
+*.log
+*-log.txt
+*.gpx
+*.db
+*.db-*
+
+# differs from computer to computer
+local.properties
+.idea/
+.DS_Store

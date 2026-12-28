@@ -1,0 +1,645 @@
+package com.oneironauticks.driverecorder;
+
+import android.app.Application;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.location.GpsStatus;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.SystemClock;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The drive recorder. Runs inside RecorderService, whatever the screen does. All work is done on the single thread "rec".
+ *
+ * Automatic: starts when the gear leaves P, ends after 10 minutes in P. If the car is turned on again within 10 minutes, the recording continues.
+ * Driving time counts only while the gear is R, N or D (Gear). If the gear cannot be read, or reads P while driving, movement starts the recording (5 km/h for 2 seconds) and time keeps counting.
+ * Efficiency follows the number on the cluster (Dash), altitude the number of the stock navigation (Height). If neither arrives, our own measurement is used.
+ * When GPS is lost (tunnel), the route continues with the position worked out by the car or with the cluster speed; when GPS is back it is corrected and learned from (Tunnel).
+ * Coordinates are never logged.
+ */
+public final class Recorder implements LocationListener {
+    public interface Listener { void onDrive(String type, String json); }
+
+    private static final String TAG = "Recorder";
+    private static final double GO = 5 / 3.6;
+    private static final long PARKED_MS = 10 * 60000L, HOLD_MS = 60000L, ENERGY_MS = 5000, DASH_MS = 1000, PARK_SAVE_MS = 30000;
+    private static final long REST_MS = 60000, JUST_ON_MS = 180000;       // how often the energy values before departure are kept / a service started this soon after power-on counts as there since ignition
+    private static final String NAVI = "com.hkmc.telematics.gis.action.NAVI_GPS_CHANGED", NAVI_ALT = "com.hkmc.telematics.gis.extra.ALT";
+    private static final double COMPARE = 5000;        // m. How often the cluster value and ours are written side by side
+    private static final double TOO_SHORT = 300;       // m. A recording that started and ended by itself is not kept if it is shorter than this (moving the car in a parking lot). One started or ended by hand is kept even if it is short or the car only stood still
+    private static final int CHUNK = 10;
+    private static final long CLOCK_MS = 2000;         // if the difference is this large, the car's clock was set
+    private static final long GONE_MS = 1500, STEP_MS = 200;       // without GPS for this long, continue with the car's speed / how often to do so
+    private static final long SHOW_MS = 400;           // how often the numbers on the screen are read. The power tab of the stock split screen reads every 1 second, and the car's values change every 0.2 to 1 second (car log)
+
+    private static Recorder instance;
+    public static synchronized Recorder get(Context c) {
+        if (instance == null) instance = new Recorder(c.getApplicationContext());
+        return instance;
+    }
+
+    private final Context app;
+    private final Handler rec;
+    private final Store store;
+    private final SharedPreferences prefs;
+    private final Vehicle vehicle;
+    private volatile Listener listener;
+    private boolean started;
+
+    private TripMeter meter;                 // null = not recording
+    private EnergyMeter energy = new EnergyMeter();
+    private Dash dash = new Dash();
+    private String own;                      // how EnergyMeter worked out the energy used. null = not read yet since power-on
+    private Gear time = new Gear(0);
+    private long id, startMs, lastMs, activeMs, fixAt;      // activeMs = when the car was last in use
+    private long clockBase;                  // the car's clock - time since boot. 0 = not yet
+    private int gear = Gear.UNKNOWN;
+    private boolean gearKnown;               // the gear could be read in this drive
+    private boolean wrongP;                  // it read P while driving: treat the gear as unreadable until something other than P comes
+    private long clockAt, energyAt;          // time since boot (ms). 0 = not yet
+    private boolean hold;                    // ended by hand: does not start automatically until the car has stopped once
+    private long stillMs;
+    private boolean byHand;                  // this recording was started or ended by hand. The number is saved ("hand") so that it is known after the ignition was off
+    private final TripMeter idle = new TripMeter();
+    private final ArrayDeque<TripMeter.Fix> before = new ArrayDeque<>();   // the few seconds before the departure was noticed
+    private final ArrayDeque<Long> beforeMs = new ArrayDeque<>();
+    private int[] points = new int[CHUNK * Store.POINT];
+    private int count;
+    private TripMeter.Fix stored;             // place of the last point kept
+    private double storedAt;                 // and its time (seconds). While standing, the place stays and only the time goes on
+    private final Odometer odometer = new Odometer();
+    private int odo, kept;                   // odometer last read / odometer at the last switch-off (in steps of 100 m, 0 if unknown)
+    private double home = Double.NaN;        // distance of this drive when the ignition was last turned on (m). NaN = no need to compare with the odometer at ignition
+    private double compared;                 // distance at which the two are written side by side next
+    private final Height height = new Height();
+    private double gpsAlt = Double.NaN;      // altitude as given by GPS
+    private double measured;                 // distance already reported to odometer
+    private final ArrayDeque<int[]> rest = new ArrayDeque<>();        // energy values of the last 10 minutes standing in P, one per minute. At departure, what was used in that time is added to this drive (as the cluster does)
+    private boolean justOn;                  // only at ignition is there anything before rest
+    private volatile TripMeter.Fix lastFix;
+    final Tunnel tunnel = new Tunnel();
+    private final Load load;
+    private int ticks;
+    private long keptAt, savedAt, dashAt;
+    private long shownKmh = -1;              // cluster speed last sent to the screen
+    private long shownAt;                    // when the numbers on the screen were last read
+    private String sentKw;                   // power last sent to the screen
+    private boolean plugged;                 // was charging
+    private double lowKw, highKw; private int kwTimes;      // power over the last minute: lowest, highest, and number of changes. The range and the interval while driving are not known yet
+    private String sent;                     // drive statistics last sent to the screen. Not sent again if unchanged
+    private long told;                       // positions come 5 times a second, but the screen is told only once a second (drawing the map again costs)
+    private long goMs;                       // when it started moving. 0 = standing
+    private double late;                     // how many seconds before f.t the last position was from
+    private int made;                        // number of points kept in this drive. The screen uses it to see whether it missed any
+    private final List<int[]> fresh = new ArrayList<>();      // points not sent to the screen yet
+    private boolean counts;                  // has reported a number of satellites above 0 at least once
+    private int heard;                       // number of positions received in this drive, and when counting began
+    private long heardAt;
+    private boolean redo;                    // the earlier route was corrected: the screen has to fetch it again
+
+    private Recorder(Context c) {
+        app = c;
+        load = new Load(new File("/proc"), c.getPackageName());
+        HandlerThread t = new HandlerThread("rec");
+        t.start();
+        rec = new Handler(t.getLooper());
+        store = new Store(c);
+        prefs = c.getSharedPreferences("web", Context.MODE_PRIVATE);
+        vehicle = new Vehicle(c);
+        tunnel.load(prefs.getString("speed", ""));
+        tunnel.road = new Road(new RoadMap() { @Override File at(double lat, double lon) { return MapTiles.get((Application) app).fileAt(lat, lon); } });
+    }
+
+    public void setListener(Listener l) { listener = l; }
+    /** The last position received { latitude, longitude }, or null if there is none yet. Used to choose the map of the right country. */
+    double[] where() { TripMeter.Fix f = lastFix; return f == null ? null : new double[] { f.lat, f.lon }; }
+    public boolean auto() { return !"0".equals(prefs.getString("auto", "1")); }
+
+    /** Starts receiving positions. May be called several times. */
+    public void start() {
+        rec.post(new Runnable() { @Override public void run() {
+            if (started) return;
+            started = true;
+            long up = heardAt = SystemClock.elapsedRealtime();
+            justOn = up < JUST_ON_MS;
+            kept = Odometer.last(prefs.getString("odo", ""));
+            odometer.load(prefs.getString("odo", ""), justOn ? up / 1000.0 : Double.NaN);
+            note("signals", "recorder started " + up / 1000 + " s after power on" + (auto() ? "" : ", auto off"));
+            LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
+            try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 200, 0, Recorder.this, rec.getLooper()); }
+            catch (RuntimeException e) { Log.w(TAG, "no GPS provider", e); }
+            altitudes(lm);
+            navigation();
+            clock(wall());         // continues an interrupted recording at once, before there is a position
+            resendNow();
+            rec.postDelayed(tick, 5000);
+            rec.post(live);
+        } });
+    }
+
+    /** Takes only the altitude out of what the stock navigation reports every 1 second. The same broadcast also carries coordinates, which are not read. */
+    private void navigation() {
+        app.registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) { height.nav(i.getDoubleExtra(NAVI_ALT, 0), SystemClock.elapsedRealtime() / 1000.0); }
+        }, new IntentFilter(NAVI), null, rec);
+    }
+
+    /** Once, from 1 minute of satellite positions: writes how far the GPS and navigation altitudes are from the height above sea level in the satellite sentences (GGA), and which geoid height the device uses. This tells in the car why the altitude is off. */
+    private void altitudes(final LocationManager lm) {
+        lm.addNmeaListener(new GpsStatus.NmeaListener() {
+            private int n, navs; private double sum, nav;
+            @Override public void onNmeaReceived(long t, String s) {
+                String[] a = s.split(",");
+                if (a.length < 12 || !a[0].endsWith("GGA") || a[6].equals("0") || lastFix == null || lastFix.dark || Double.isNaN(gpsAlt)) return;
+                try {
+                    double gga = Double.parseDouble(a[9]), v = height.nav(SystemClock.elapsedRealtime() / 1000.0);
+                    if (!Double.isNaN(v)) { navs++; nav += v - gga; }
+                    sum += gpsAlt - gga; if (++n < 60) return;
+                    note("signals", "altitude: " + r(sum / n, 10) + " m from GGA, navigation " + (navs == 0 ? "none" : r(nav / navs, 10) + " m from GGA") + ", geoid " + Double.parseDouble(a[11]) + " m, " + a[7] + " satellites");
+                }
+                catch (NumberFormatException e) { return; }
+                lm.removeNmeaListener(this);
+            }
+        });
+    }
+
+    /** Measures the standing time and tells the screen even when positions stop. */
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            long now = wall();
+            clock(now);
+            if (now - fixAt > 5000) lost();
+            keep(now);
+            if (++ticks % 12 == 1) {                 // Every 1 minute: shows in the car what to make lighter next
+                String s = load.line();
+                if (s != null) Log.i(TAG, "load: " + s + (listener == null ? ", screen away" : ", on screen") + (meter == null ? "" : ", recording") + (kwTimes == 0 ? "" : ", power " + r(lowKw, 10) + " to " + r(highKw, 10) + " kW, changed " + kwTimes + " times"));
+                kwTimes = 0;
+            }
+            rec.postDelayed(this, 5000);
+        }
+    };
+
+    /** While the screen is visible: checks the cluster speed every 0.2 seconds, and energy, power and drive statistics every 0.4 seconds, and sends what changed. The position is sent only once a second, so the map is not drawn more often. */
+    private final Runnable live = new Runnable() {
+        @Override public void run() {
+            if (SystemClock.elapsedRealtime() - clockAt >= 1000) clock(wall());       // notices a gear change within 1 second even without positions, as in an underground garage
+            if (listener == null) shownKmh = -1;
+            else {
+                double v = vehicle.speed();
+                long n = Double.isNaN(v) ? -1 : (long) v;       // whole part of the cluster value
+                if (n >= 0 && n != shownKmh) send("speed", "{\"kmh\":" + n + "}");
+                shownKmh = n;
+                long now = SystemClock.elapsedRealtime();
+                if (now - shownAt >= SHOW_MS) {
+                    shownAt = now;
+                    if (meter != null && own != null && gear != Gear.P) { energy.feed(vehicle.energy(false), false); own = energy.by; dash.own(energy.used); }
+                    power();
+                    summary();
+                }
+            }
+            rec.postDelayed(this, listener == null ? 1000 : STEP_MS);
+        }
+    };
+
+    /** Runs every 0.2 seconds while GPS is lost. Each position pushes it back, so normally it does not run. */
+    private final Runnable guess = new Runnable() {
+        @Override public void run() {
+            long ms = wall(), now = SystemClock.elapsedRealtime();
+            if (now - clockAt >= 1000) clock(ms);
+            if (meter == null) return;
+            if (gear != Gear.P) {
+                TripMeter.Fix f = tunnel.step(now / 1000.0, vehicle.speed());
+                if (f != null && record(f, ms)) { lastFix = f; fixAt = ms; show(f, meter); }
+            }
+            rec.postDelayed(this, gear == Gear.P ? 1000 : STEP_MS);
+        }
+    };
+    private void await() { rec.removeCallbacks(guess); if (meter != null) rec.postDelayed(guess, GONE_MS); }
+
+    @Override public void onLocationChanged(Location l) {
+        TripMeter.Fix f = new TripMeter.Fix();
+        f.t = l.getElapsedRealtimeNanos() / 1e9;
+        f.lat = l.getLatitude(); f.lon = l.getLongitude();
+        f.speed = l.hasSpeed() ? l.getSpeed() : 0;
+        if (l.hasAltitude()) f.alt = l.getAltitude();
+        // This car also reports how many satellites are in use (car log: satellites=0 means a position worked out from gyro and wheels). Without satellites the altitude counts as 0. A device that has never reported a number of satellites is not trusted on this
+        int satellites = l.getExtras() == null ? -1 : l.getExtras().getInt("satellites", -1);
+        if (satellites > 0) counts = true;
+        if (satellites == 0 && counts) f.alt = 0;
+        else if (satellites > 0 && satellites < 4) f.alt = Double.NaN;                     // it takes four to get an altitude. With fewer, the device holds on to an old value
+        else if (satellites > 0 && f.alt == 0) f.alt = 0.1;                                // by the sea: it really is 0 m (this car reports in steps of 1 m). Kept apart from the 0 that means no satellites
+        if (l.hasBearing()) f.bearing = l.getBearing();
+        f.accuracy = l.hasAccuracy() ? l.getAccuracy() : 10;
+        long ms = wall();
+        double late = f.t;
+        boolean measured = true;                 // the speed came from GPS
+        heard++;
+        if (lastFix != null && lastFix.guess) f.t = Math.max(f.t, lastFix.t + 0.01);         // if a position that arrives late is older than the time we have already continued to, it would be dropped for good
+        else if (lastFix != null && f.t - lastFix.t < 0.15) return;
+        clock(ms);
+        double car = vehicle.speed();
+        f.shown = car / 3.6;
+        boolean moves = tunnel.moves(f, car);
+        if (f.accuracy > 60 || f.lost(gear == Gear.P && !tunnel.open(), car)) {
+            if (!moves || f.accuracy > 60) { tunnel.turn(f); return; }                     // same as no position: guess continues with the car's speed
+            f.speed = tunnel.real(car);                                                    // the position is alive, only the speed is missing
+            measured = false;
+        }
+        f.dark = f.alt == 0 && gear != Gear.P;                                             // a position the car GPS worked out from gyro and wheels
+        if (!f.dark || meter == null) tunnel.real(f, car);
+        if (measured && f.alt != 0 && f.accuracy <= 20 && vehicle.learn(f.t, f.speed * 3.6)) signals("changed");
+        gpsAlt = f.alt;
+        if (!f.dark && f.alt != 0 && !Double.isNaN(f.alt)) { f.alt = height.use(f.alt, SystemClock.elapsedRealtime() / 1000.0); f.step = height.step; }
+        this.late = f.t - late;
+        await();
+        lastFix = f;
+        fixAt = ms;
+        if (f.speed > GO) { if (goMs == 0) goMs = ms; stillMs = 0; } else { goMs = 0; if (stillMs == 0) stillMs = ms; }
+        if (hold && stillMs != 0 && ms - stillMs > HOLD_MS) hold = false;
+
+        if (meter == null) {
+            if (!idle.feed(f)) return;
+            before.add(f); beforeMs.add(ms);
+            if (before.size() > (goMs == 0 ? 6 : 50)) { before.remove(); beforeMs.remove(); }          // noticing by movement takes 2 seconds
+            if (auto() && !hold && (gear == Gear.UNKNOWN || gear == Gear.WAITING) && goMs != 0 && ms - goMs >= 2000) begin(ms);
+            else { show(f, idle); return; }
+        } else if (!record(f, ms)) return;           // a position that jumped is not sent to the screen either
+        show(f, meter);
+    }
+
+    private void show(TripMeter.Fix f, TripMeter m) {
+        long now = SystemClock.elapsedRealtime();
+        if (now - told < 900) return;
+        told = now;
+        position(f, m);
+    }
+
+    /**
+     * The time now (ms). If the car's clock is set during a drive (GPS, user setting), all the times noted so far are moved by the same amount.
+     * Otherwise the difference between start and end would be wrong: driving time would be cut, or a drive would be split too early in P. Time that passes is always measured with a clock that never goes back.
+     */
+    private long wall() {
+        long up = SystemClock.elapsedRealtime(), now = System.currentTimeMillis() - up, by = now - clockBase;
+        if (Math.abs(by) < CLOCK_MS) return clockBase + up;
+        if (clockBase != 0) {
+            if (startMs != 0) startMs += by; if (lastMs != 0) lastMs += by; if (activeMs != 0) activeMs += by; if (fixAt != 0) fixAt += by; if (goMs != 0) goMs += by; if (stillMs != 0) stillMs += by;
+            for (int i = beforeMs.size(); i > 0; i--) beforeMs.add(beforeMs.remove() + by);
+            if (meter != null) store.start(id, startMs);
+            note("signals", "the clock moved " + by / 1000 + " s");
+        }
+        return (clockBase = now) + up;
+    }
+
+    /** For each position, and every 1 second without one: looks at the gear, measures the time and decides on start and end. Reads the cluster efficiency every 1 second and the energy values every 5 seconds (live does it more often while the screen is visible). */
+    private void clock(long ms) {
+        if (id == 0) resume(ms);
+        int g = vehicle.gear();
+        long now = SystemClock.elapsedRealtime();
+        if (g != Gear.P) wrongP = false;
+        else if (goMs != 0 && ms - goMs >= 2000 && ms - fixAt < 2000 && lastFix.speed > 4) wrongP = true;
+        if (wrongP) { g = Gear.UNKNOWN; gearKnown = false; }
+        if (g == Gear.P || g == Gear.NOT_P) gearKnown = true;
+        vehicle.warm();
+        miles(clockAt != 0 && g != Gear.P && ms - fixAt > GONE_MS ? (now - clockAt) / 1000.0 : 0);
+        if (meter == null) {
+            // from the moment the gear leaves P. Starts even without a position, as in an underground garage
+            if (g == Gear.NOT_P && gear != Gear.NOT_P) hold = false;
+            if (g == Gear.NOT_P && auto() && !hold) begin(ms);
+            else if (g == Gear.NOT_P) { rest.clear(); justOn = false; }        // driving without recording
+            else if (g == Gear.P && vehicle.energyReady() && now - energyAt >= REST_MS) {
+                energyAt = now; rest.add(vehicle.energy(true));
+                if (rest.size() > PARKED_MS / REST_MS) { rest.remove(); justOn = false; }
+            }
+        } else {
+            boolean was = gear != Gear.P, is = g != Gear.P;
+            time.feed(clockAt == 0 ? 0 : (now - clockAt) / 1000.0, gear, g);
+            if (is && (g == Gear.NOT_P || meter.speed > 0)) activeMs = ms;
+            if (now - energyAt >= ENERGY_MS || was != is) { energyAt = dashAt = now; measure(g == Gear.P); }
+            else if (own != null && now - dashAt >= DASH_MS) { dashAt = now; dash.feed(vehicle.trip(), meter.distance); }
+            if (was && !is) for (int[] p : tunnel.park()) add(p);
+            if (!is && (was || now - savedAt >= PARK_SAVE_MS)) { savedAt = now; flush(true, Math.max(lastMs, activeMs)); remember(); }          // written at once, so that it is kept even if the ignition goes off right after P. Energy used while standing (heating) is kept too, as on the cluster
+            if (meter.distance >= compared) { compared = meter.distance + COMPARE; note("signals", "so far " + compare()); }
+        }
+        clockAt = now;
+        gear = g;
+        if (meter != null && ms - activeMs > PARKED_MS && (auto() || g == Gear.P)) finish(activeMs);
+    }
+
+    /** Reads the energy values. */
+    private void measure(boolean parked) {
+        if (!vehicle.hasEnergy()) return;
+        energy.feed(vehicle.energy(true), parked);
+        own = energy.by;
+        dash.unit(vehicle.unit(), vehicle.digit());
+        dash.feed(vehicle.trip(), meter.distance, energy.used);
+        settle();
+    }
+    /** Matches the energy used to the cluster efficiency. The distance keeps growing, so this is worked out again right before sending or writing. */
+    private void settle() {
+        if (own == null) return;
+        energy.used = dash.used(meter.distance);
+        energy.by = dash.on() ? "cluster" : own;
+    }
+    /** One line to compare with the drive info on the cluster */
+    private String compare() {
+        int start = vehicle.startOdometer(), now = vehicle.odometer();
+        return r(meter.distance / 1000, 100) + " km, " + Math.round(time.driving / 60) + " min, " + Math.round(energy.used) + " Wh, " + dash.report(meter.distance) + "; " + energy.report()
+                + "; since ignition " + (start > 0 && now >= start ? (now - start) / 10.0 + " km" : "none") + ", moving " + vehicle.drove() + " s, standing " + vehicle.stood() + " s; navigation altitude " + (height.off == 0 ? "none" : r(height.off, 10) + " m from gps");
+    }
+
+    /**
+     * Fills in the distance driven before the app was running. A stock service holds the odometer value from ignition. Called only when the number has just changed, so the error is about 50 m.
+     * Does nothing if it has already been filled in (Odometer). The value may be left over from the previous ignition, so it is not trusted if it is lower than the odometer at the last switch-off.
+     */
+    private void sinceIgnition(int now) {
+        int start = vehicle.startOdometer();
+        if (kept <= 0 || start < kept || start > now || (now - start) * 100.0 > SystemClock.elapsedRealtime() / 1000.0 * 45) return;
+        double lack = home + (now - start) * 100 - 50 - meter.distance;
+        home = Double.NaN;
+        if (lack <= 100) return;
+        meter.distance += lack;
+        note("signals", "distance +" + Math.round(lack) + " m from the odometer at ignition");
+    }
+
+    /** Corrects the measured distance each time the odometer changes. unseen = time not measured in which the car may have moved (seconds) */
+    private void miles(double unseen) {
+        TripMeter m = meter == null ? idle : meter;
+        int now = vehicle.odometer();
+        double fix = odometer.feed(now, m.distance - measured, unseen);
+        if (meter != null) {
+            m.distance = Math.max(0, m.distance + fix); if (fix > 45) note("signals", "distance +" + Math.round(fix) + " m from the odometer");
+            if (!Double.isNaN(home) && odo > 0 && now > odo && unseen == 0) sinceIgnition(now);
+        }
+        if (now > 0) odo = now;
+        measured = m.distance;
+    }
+
+    /** Once at power-on: a recording that a power cut left unfinished is continued if it is less than 10 minutes old, and closed otherwise. */
+    private void resume(long ms) {
+        id = -1;
+        Store.Open o = store.open();
+        if (o == null) return;
+        byHand = String.valueOf(o.id).equals(prefs.getString("hand", ""));
+        if (ms - o.stop > PARKED_MS || ms < o.stop) {
+            boolean keep = byHand || o.meter.distance >= TOO_SHORT;
+            if (!keep) store.delete(o.id);
+            store.closeAll(); note("signals", "unfinished trip closed, " + (keep ? "kept" : "not kept: under 300 m"));
+            send("trips", "{\"changed\":" + ms + "}"); return;       // the screen may have read the list before this
+        }
+        id = o.id; startMs = o.start; lastMs = activeMs = o.stop; meter = o.meter; energy = o.energy; time = new Gear(o.driving);
+        measured = meter.distance;
+        long off = ms - SystemClock.elapsedRealtime() - o.stop;        // how long it was off. Below 0 it was already being measured in this ignition (only the app restarted): counting it again would double it
+        own = null; compared = meter.distance + COMPARE;
+        dash = Dash.load(prefs.getString("dash", ""), id, Math.max(0, off / 1000.0), meter.distance, energy.used);
+        if (off <= 0) gap(-off / 1000.0);
+        if (justOn && off > 0) { energy.sinceStart(); home = meter.distance; early(); }
+        justOn = false;
+        await();
+        Log.i(TAG, "resumed after " + (ms - o.stop) / 1000 + " s");
+    }
+
+    /** The app went down and came back while driving: adds the time in between; the distance is filled in at the next odometer change (Odometer). sec = time since the last save (seconds) */
+    private void gap(double sec) {
+        String s = prefs.getString("odo", "");
+        try {
+            double extra = meter.distance - Double.parseDouble(s.split(",")[3]);
+            if (extra >= 0) odometer.load(s, sec, extra);
+        } catch (RuntimeException e) { Log.w(TAG, "distance of the gap is unknown"); }
+        if (vehicle.gear() != Gear.NOT_P) return;
+        time.driving += sec; meter.moving += sec;
+        note("signals", "app was away for " + Math.round(sec) + " s");
+    }
+
+    /** Adds the time the car moved in this ignition before the app was running. Returns those seconds. */
+    private double early() {
+        double s = vehicle.drove() - (beforeMs.isEmpty() ? 0 : (wall() - beforeMs.peek()) / 1000.0);       // before is counted separately soon
+        if (!(s > 0) || s > SystemClock.elapsedRealtime() / 1000.0) return 0;
+        time.driving += s; meter.moving += s;
+        return s;
+    }
+
+    private void begin(long ms) {
+        meter = new TripMeter(); byHand = false;
+        startMs = beforeMs.isEmpty() ? ms : beforeMs.peek();
+        activeMs = lastMs = ms; count = made = 0; fresh.clear(); stored = null; time = new Gear(0); clockAt = energyAt = 0;
+        heard = 0; heardAt = SystemClock.elapsedRealtime();
+        tunnel.close();
+        energy = new EnergyMeter();
+        dash = new Dash(); own = null;
+        home = justOn ? 0 : Double.NaN; compared = COMPARE;
+        if (justOn) { energy.sinceStart(); startMs -= (long) (early() * 1000); }
+        for (int[] e : rest) energy.feed(e, true);
+        rest.clear(); justOn = false;
+        measure(false);
+        id = store.begin(startMs);
+        while (!before.isEmpty()) record(before.remove(), beforeMs.remove());
+        measured = meter.distance;
+        await();
+        signals("trip started");
+        send("trips", "{\"changed\":" + ms + "}");
+    }
+
+    private boolean record(TripMeter.Fix f, long ms) {
+        if (!meter.feed(f)) return false;
+        lastMs = ms;
+        if (f.dark) { if (!f.guess) tunnel.follow(f); }
+        else {
+            if (tunnel.open()) { for (int[] p : tunnel.join(f, late)) add(p); stored = null; redo = true; meter.distance += tunnel.gain; tunnel.gain = 0; note("tunnel", tunnel.report); tunnel.report = null; }
+            if (tunnel.news) { tunnel.news = false; prefs.edit().putString("speed", tunnel.save()).apply(); }
+        }
+        // Keeps a point only after moving more than 8 m, after 3 m in a sharp turn (hairpins on a mountain road), or after 15 seconds
+        double moved = stored == null ? 9 : TripMeter.metres(stored, f);
+        boolean turning = stored != null && f.speed > 2 && Math.abs(Math.IEEEremainder(f.bearing - stored.bearing, 360)) >= 12;
+        boolean still = stored != null && !f.dark && f.speed < 0.8 && meter.speed == 0 && (gear == Gear.P || moved < 15);       // GPS positions drift even when standing: do not move the place
+        if ((still || moved < (turning ? 3 : 8)) && f.t - storedAt < 15) return true;
+        if (!still) stored = f;
+        storedAt = f.t;
+        int[] p = { (int) ((ms - startMs) / 1000), (int) Math.round(stored.lat * 1e6), (int) Math.round(stored.lon * 1e6),
+                Double.isNaN(meter.alt) ? Store.NO_ALT : (int) Math.round(meter.alt * 10), (int) Math.round(meter.speed * 100) };
+        if (f.dark) tunnel.hold(p); else add(p);
+        made++;
+        if (listener != null) fresh.add(p.clone()); else fresh.clear();
+        return true;
+    }
+
+    /** The signals that came from the car, on one line: at the end of each drive and whenever the speed source changes. files/signals/signals.txt */
+    private void signals(String when) {
+        double sec = Math.max(1, (SystemClock.elapsedRealtime() - heardAt) / 1000.0);
+        note("signals", when + ": " + vehicle.report() + (energy.by.isEmpty() ? "" : " by " + energy.by) + ", gps " + r(heard / sec, 10) + " per s" + (counts ? ", satellites given" : "") + (wrongP ? ", P while moving" : "") + (auto() ? "" : ", auto off") + ", odometer " + odometer.report());
+    }
+
+    /** One line of a record to be taken from the car later. No coordinates: Android/data/<app>/files/<name>/<name>.txt. tunnel = each time it leaves a tunnel (whether the error shrinks as it learns) */
+    private void note(String name, String line) {
+        if (line == null) return;
+        Log.i(TAG, name + ": " + line);
+        File dir = app.getExternalFilesDir(name);
+        if (dir == null) return;
+        try (FileWriter w = new FileWriter(new File(dir, name + ".txt"), true)) { w.write(new java.sql.Timestamp(System.currentTimeMillis()) + "  " + line + "\n"); }
+        catch (IOException e) { Log.w(TAG, "note not written: " + e); }
+    }
+
+    private void add(int[] p) {
+        System.arraycopy(p, 0, points, count, Store.POINT);
+        count += Store.POINT;
+        if (count == points.length) flush(true, lastMs);
+    }
+
+    private void flush(boolean open, long stop) {
+        settle();
+        store.save(id, stop, open, gearKnown, time.driving, meter, energy, points, count);
+        count = 0;
+    }
+
+    private void finish(long stop) {
+        if (meter == null) return;
+        measure(gear == Gear.P);
+        for (int[] p : tunnel.park()) add(p);
+        time.driving = Math.min(time.driving, Math.max(0, stop - startMs) / 1000.0);       // a car where the gear cannot be read: without the 10 minutes spent waiting for the end
+        boolean keep = byHand || meter.distance >= TOO_SHORT;
+        if (keep) flush(false, stop); else store.delete(id);
+        signals("trip finished" + (byHand ? " by hand" : "") + (keep ? "" : ", not kept: under 300 m"));
+        note("signals", "trip " + compare());
+        meter = null; measured = idle.distance; energyAt = 0; id = -1; count = 0;
+        tunnel.close();
+        send("trip", "{\"on\":false}");
+        send("trips", "{\"changed\":" + wall() + "}");
+    }
+
+    private void send(String type, String json) { Listener l = listener; if (l != null) l.onDrive(type, json); }
+
+    /** No position. If the last place is known, it is sent along: starting in an underground garage, the screen still shows roughly where the car is. */
+    private void lost() {
+        String[] at = place().split(",");
+        send("pos", at.length < 2 ? "{\"fix\":false}" : "{\"fix\":false,\"lat\":" + at[0] + ",\"lon\":" + at[1] + "}");
+    }
+    private String place() { TripMeter.Fix f = lastFix; return f == null ? prefs.getString("at", "") : Math.round(f.lat * 1e6) + "," + Math.round(f.lon * 1e6); }
+    /** The last position, for use after the ignition was off. Written inside the app only if the car has moved, at most once in 30 seconds. */
+    private void keep(long now) {
+        if (lastFix == null || now - keptAt < 30000 || place().equals(prefs.getString("at", ""))) return;
+        keptAt = now;
+        prefs.edit().putString("at", place()).apply();
+        remember();
+    }
+    /** so that it continues after the ignition was off */
+    private void remember() {
+        prefs.edit().putString("odo", odometer.save() + "," + measured).putString("dash", meter == null ? "" : dash.save(id)).apply();
+    }
+
+    private void position(TripMeter.Fix f, TripMeter m) {
+        if (listener == null) return;
+        try {
+            JSONObject o = new JSONObject().put("fix", true).put("lat", Math.round(f.lat * 1e6)).put("lon", Math.round(f.lon * 1e6)).put("kmh", r(m.speed * 3.6, 10))
+                    .put("acc", Math.round(f.accuracy));
+            if (!Double.isNaN(m.alt)) o.put("alt", r(m.alt, 10));
+            if (!Double.isNaN(f.bearing)) o.put("dir", Math.round(f.bearing));
+            if (meter != null) {
+                JSONArray path = new JSONArray();
+                for (int[] p : fresh) for (int k = 0; k < p.length; k++) path.put(k == 3 && p[k] == Store.NO_ALT ? JSONObject.NULL : (Object) p[k]);
+                fresh.clear();
+                o.put("sec", (lastMs - startMs) / 1000).put("path", path).put("made", made);
+            }
+            if (f.dark) o.put("guess", true);
+            if (redo) { redo = false; o.put("redo", true); }
+            send("pos", o.toString());
+        } catch (JSONException e) { throw new RuntimeException(e); }
+    }
+
+    /** Power in use now, kW. kw = everything together as a whole number, now = drivetrain, climate, electronics, battery care, charge = power coming in while charging (-1 if it cannot be read). Sent only when it changes. Empty if it cannot be read */
+    private void power() {
+        double[] now = vehicle.power(); double kw = now == null ? Double.NaN : EnergyMeter.sum(now); boolean known = !Double.isNaN(kw);
+        String s = known ? "{\"kw\":" + Math.round(kw) + ",\"now\":[" + r(now[0], 100) + "," + r(now[1], 100) + "," + r(now[2], 100) + "," + r(now[3], 100) + "]}" : "{}";
+        double plug = gear == Gear.NOT_P ? Double.NaN : vehicle.charging(); boolean in = !Double.isNaN(plug);           // only shown. Not part of the energy used or the efficiency
+        if (in) s = s.substring(0, s.length() - 1) + (known ? "," : "") + "\"charge\":" + r(plug, 10) + "}";
+        if (in != plugged) { plugged = in; note("signals", in ? "charging: " + r(plug, 10) + " kW (" + vehicle.plugged() + ")" : "charging ended"); }
+        if (known) { lowKw = kwTimes == 0 ? kw : Math.min(lowKw, kw); highKw = kwTimes == 0 ? kw : Math.max(highKw, kw); }
+        if (s.equals(sentKw)) return;
+        if (known) kwTimes++;
+        send("power", sentKw = s);
+    }
+
+    private void summary() {
+        if (listener == null || meter == null) return;
+        settle();
+        TripMeter m = meter;
+        try {
+            JSONObject o = new JSONObject().put("on", true).put("id", id).put("start", startMs).put("sec", (lastMs - startMs) / 1000).put("distance", r(m.distance, 1))
+                    .put("moving", Math.round(m.moving)).put("maxSpeed", r(m.maxSpeed, 100)).put("climbed", r(m.climbed, 1)).put("descended", r(m.descended, 1))
+                    .put("driving", Math.round(time.driving)).put("gear", gearKnown ? 1 : 0).put("parked", gear == Gear.P).put("method", energy.by);
+            String[] names = { "used", "total", "motor", "regen", "climate", "elec", "battery", "soc0", "soc" };
+            double[] values = { energy.used, energy.total, energy.motor, energy.regen, energy.climate, energy.elec, energy.battery, energy.soc0, energy.soc };
+            for (int i = 0; i < names.length; i++) if (!Double.isNaN(values[i])) o.put(names[i], r(values[i], 10));
+            if (own != null && !Double.isNaN(dash.shown())) o.put("eff", r(dash.shown(), 100));
+            if (!Double.isNaN(m.minAlt)) o.put("minAlt", r(m.minAlt, 1)).put("maxAlt", r(m.maxAlt, 1));
+            String s = o.toString();
+            if (!s.equals(sent)) send("trip", sent = s);
+        } catch (JSONException e) { throw new RuntimeException(e); }
+    }
+    private static double r(double v, int k) { return Math.round(v * k) / (double) k; }
+
+    // ---- called from the screen. Answers are made on the rec thread ----
+    public interface Reply { void done(String value); }
+
+    public void ask(final String what, final String arg, final Reply reply) {
+        rec.post(new Runnable() { @Override public void run() {
+            String v = "";
+            try { v = answer(what, arg); } catch (Exception e) { Log.w(TAG, what + " failed", e); }
+            reply.done(v);
+        } });
+    }
+
+    private String answer(String what, String arg) throws Exception {
+        switch (what) {
+            case "trips": { JSONArray a = store.list(200); return a.toString(); }
+            case "usage": return store.usage(Long.parseLong(arg));
+            case "track": {
+                long t = Long.parseLong(arg);
+                if (meter != null && t == id && count > 0) flush(true, lastMs);     // including the points not written yet
+                String s = store.track(t, 1500);
+                if (meter == null || t != id || tunnel.held().isEmpty()) return s;
+                StringBuilder b = new StringBuilder(s).deleteCharAt(s.length() - 1);        // the screen was opened inside a tunnel: also show the points still being held
+                for (int[] p : tunnel.held()) for (int k = 0; k < p.length; k++) b.append(b.length() > 1 ? "," : "").append(k == 3 && p[k] == Store.NO_ALT ? "null" : String.valueOf(p[k]));
+                return b.append(']').toString();
+            }
+            case "delete": if (Long.parseLong(arg) != id) store.delete(Long.parseLong(arg)); return "1";
+            // arg = "number" or "number,hide". The complete file goes to files/gpx, the one without the surroundings of start and destination to cache/part.gpx. The answer is "file name"
+            case "gpx": { File dir = app.getExternalFilesDir("gpx"); String[] a = arg.split(","); return dir == null ? "" : store.gpx(Long.parseLong(a[0]), dir, a.length > 1 ? new File(app.getCacheDir(), "part.gpx") : null); }
+            case "startTrip": if (meter == null && lastFix != null) { hold = false; before.clear(); beforeMs.clear(); rest.clear(); justOn = false; begin(wall()); byHand = true; prefs.edit().putString("hand", String.valueOf(id)).apply(); summary(); return "1"; } return "0";
+            case "stopTrip": if (meter == null) return "0"; hold = byHand = true; stillMs = 0; finish(Math.max(lastMs, wall())); return "1";
+            default: return "";
+        }
+    }
+
+    /** The screen was opened again: send the current state once. */
+    public void resend() {
+        rec.post(new Runnable() { @Override public void run() { resendNow(); } });
+    }
+    private void resendNow() {
+        sent = sentKw = null;
+            shownKmh = -1;
+            if (meter != null) summary(); else send("trip", "{\"on\":false}");
+            if (lastFix != null && wall() - fixAt < 5000) position(lastFix, meter != null ? meter : idle); else lost();
+    }
+
+    @Override public void onStatusChanged(String p, int s, Bundle b) { }
+    @Override public void onProviderEnabled(String p) { }
+    @Override public void onProviderDisabled(String p) { }
+}

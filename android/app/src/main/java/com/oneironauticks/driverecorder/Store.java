@@ -1,0 +1,185 @@
+package com.oneironauticks.driverecorder;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.nio.ByteBuffer;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * The drive records (SQLite inside the app). Positions are personal data, so they leave the app only through a share the user presses (photo, GPX).
+ * About 10 positions are collected and written as one block. After a sudden power cut, everything up to the last block is kept.
+ */
+final class Store extends SQLiteOpenHelper {
+    static final int POINT = 5;      // One point in a block: seconds since start, latitude x1e6, longitude x1e6, altitude dm, speed cm/s
+    static final int NO_ALT = Gpx.NO_ALT;
+    private static final String[] METER = { "distance", "moving", "maxSpeed", "climbed", "descended", "minAlt", "maxAlt", "gAccel", "gBrake", "gLeft", "gRight", "gMax",
+            "driving", "used", "total", "motor", "regen", "climate", "elec", "battery", "remain0", "remain", "soc0", "soc" };
+
+    Store(Context c) { super(c, "drive.db", null, 1); setWriteAheadLoggingEnabled(true); }
+
+    @Override public void onCreate(SQLiteDatabase d) {
+        StringBuilder s = new StringBuilder("CREATE TABLE trip (id INTEGER PRIMARY KEY AUTOINCREMENT, start INTEGER, stop INTEGER, open INTEGER, gear INTEGER, method TEXT");
+        for (String m : METER) s.append(", ").append(m).append(" REAL");
+        d.execSQL(s.append(")").toString());
+        d.execSQL("CREATE TABLE chunk (trip INTEGER, seq INTEGER, data BLOB, PRIMARY KEY (trip, seq))");
+    }
+    @Override public void onUpgrade(SQLiteDatabase d, int a, int b) { }
+
+    long begin(long start) {
+        ContentValues v = new ContentValues();
+        v.put("start", start); v.put("stop", start); v.put("open", 1);
+        return getWritableDatabase().insertOrThrow("trip", null, v);
+    }
+
+    /** The car's clock was set: move the start time as well */
+    void start(long id, long start) { ContentValues v = new ContentValues(); v.put("start", start); getWritableDatabase().update("trip", v, "id=" + id, null); }
+
+    /** Writes the collected points together with the statistics so far. Only the statistics if points is empty. */
+    void save(long id, long stop, boolean open, boolean gear, double driving, TripMeter m, EnergyMeter e, int[] points, int count) {
+        ContentValues v = new ContentValues();
+        v.put("stop", stop); v.put("open", open ? 1 : 0); v.put("gear", gear ? 1 : 0); v.put("method", e.by);
+        double[] x = { m.distance, m.moving, m.maxSpeed, m.climbed, m.descended, m.minAlt, m.maxAlt, m.gAccel, m.gBrake, m.gLeft, m.gRight, m.gMax,
+                driving, e.used, e.total, e.motor, e.regen, e.climate, e.elec, e.battery, e.remain0, e.remain, e.soc0, e.soc };
+        for (int i = 0; i < x.length; i++) if (Double.isNaN(x[i])) v.putNull(METER[i]); else v.put(METER[i], x[i]);
+        SQLiteDatabase d = getWritableDatabase();
+        d.beginTransaction();
+        try {
+            d.update("trip", v, "id=" + id, null);
+            if (count > 0) {
+                ByteBuffer b = ByteBuffer.allocate(count * 4);
+                for (int i = 0; i < count; i++) b.putInt(points[i]);
+                d.execSQL("INSERT INTO chunk SELECT ?1, IFNULL(MAX(seq), 0) + 1, ?2 FROM chunk WHERE trip = ?1", new Object[] { id, b.array() });
+            }
+            d.setTransactionSuccessful();
+        } finally { d.endTransaction(); }
+    }
+
+    static final class Open { long id, start, stop; double driving; TripMeter meter; EnergyMeter energy; }
+
+    /** A recording that was not finished (power cut). null if there is none. */
+    Open open() {
+        Cursor c = getReadableDatabase().rawQuery("SELECT * FROM trip WHERE open = 1 ORDER BY id DESC LIMIT 1", null);
+        try {
+            if (!c.moveToFirst()) return null;
+            Open o = new Open();
+            o.id = c.getLong(c.getColumnIndex("id")); o.start = c.getLong(c.getColumnIndex("start")); o.stop = c.getLong(c.getColumnIndex("stop"));
+            TripMeter m = o.meter = new TripMeter();
+            m.distance = real(c, 0); m.moving = real(c, 1); m.maxSpeed = real(c, 2); m.climbed = real(c, 3); m.descended = real(c, 4); m.minAlt = real(c, 5); m.maxAlt = real(c, 6);
+            m.gAccel = real(c, 7); m.gBrake = real(c, 8); m.gLeft = real(c, 9); m.gRight = real(c, 10); m.gMax = real(c, 11);
+            EnergyMeter e = o.energy = new EnergyMeter();
+            e.used = real(c, 13); e.total = real(c, 14); e.motor = real(c, 15); e.regen = real(c, 16); e.climate = real(c, 17); e.elec = real(c, 18); e.battery = real(c, 19);
+            e.remain0 = real(c, 20); e.remain = real(c, 21); e.soc0 = real(c, 22); e.soc = real(c, 23);
+            o.driving = real(c, 12);
+            if (Double.isNaN(m.distance)) { o.meter = new TripMeter(); o.driving = 0; }
+            return o;
+        } finally { c.close(); }
+    }
+    private static double real(Cursor c, int i) { int k = c.getColumnIndex(METER[i]); return c.isNull(k) ? Double.NaN : c.getDouble(k); }
+
+    void closeAll() { getWritableDatabase().execSQL("UPDATE trip SET open = 0 WHERE open = 1"); }
+
+    void delete(long id) {
+        SQLiteDatabase d = getWritableDatabase();
+        d.execSQL("DELETE FROM chunk WHERE trip = " + id);
+        d.execSQL("DELETE FROM trip WHERE id = " + id);
+    }
+
+    /** Newest first. For the list on the screen. */
+    JSONArray list(int limit) throws JSONException {
+        Cursor c = getReadableDatabase().rawQuery("SELECT * FROM trip ORDER BY id DESC LIMIT " + limit, null);
+        try {
+            JSONArray all = new JSONArray();
+            while (c.moveToNext()) {
+                JSONObject o = new JSONObject();
+                for (int i = 0; i < c.getColumnCount(); i++) if (!c.isNull(i)) o.put(c.getColumnName(i), value(c, i));
+                all.put(o);
+            }
+            return all;
+        } finally { c.close(); }
+    }
+
+    /** Material for the efficiency trend: for each drive from since (ms) on, [number, start time, distance m, energy used Wh], on one line. */
+    String usage(long since) {
+        Cursor c = getReadableDatabase().rawQuery("SELECT id, start, distance, used FROM trip WHERE start >= " + since + " AND distance IS NOT NULL AND used IS NOT NULL ORDER BY start", null);
+        try {
+            StringBuilder s = new StringBuilder("[");
+            while (c.moveToNext()) s.append(s.length() > 1 ? "," : "").append(c.getLong(0)).append(',').append(c.getLong(1)).append(',').append(Math.round(c.getDouble(2))).append(',').append(Math.round(c.getDouble(3)));
+            return s.append("]").toString();
+        } finally { c.close(); }
+    }
+
+    private static Object value(Cursor c, int i) {
+        switch (c.getType(i)) {
+            case Cursor.FIELD_TYPE_FLOAT: return Math.round(c.getDouble(i) * 1e6) / 1e6;
+            case Cursor.FIELD_TYPE_STRING: return c.getString(i);
+            default: return c.getLong(i);
+        }
+    }
+
+    private interface Each { void point(int[] p) throws IOException; }
+    private void each(long id, Each e) throws IOException {
+        Cursor c = getReadableDatabase().rawQuery("SELECT data FROM chunk WHERE trip = " + id + " ORDER BY seq", null);
+        try {
+            int[] p = new int[POINT];
+            while (c.moveToNext()) for (ByteBuffer b = ByteBuffer.wrap(c.getBlob(0)); b.remaining() >= POINT * 4; ) { for (int i = 0; i < POINT; i++) p[i] = b.getInt(); e.point(p); }
+        } finally { c.close(); }
+    }
+
+    /** The route as one line [seconds, latitude e6, longitude e6, altitude dm, speed cm/s, seconds, ...]. A long one is thinned to about max points while keeping its shape (Thin). null where the altitude is unknown. */
+    String track(long id, int max) throws IOException {
+        final int[] n = { 0 };
+        each(id, new Each() { @Override public void point(int[] p) { n[0]++; } });
+        final int[] lat = new int[n[0]], lon = new int[n[0]];
+        n[0] = 0;
+        each(id, new Each() { @Override public void point(int[] p) { lat[n[0]] = p[1]; lon[n[0]++] = p[2]; } });
+        final boolean[] keep = Thin.keep(lat, lon, lat.length, max);
+        final StringBuilder s = new StringBuilder("[");
+        final int[] k = { 0 };
+        each(id, new Each() { @Override public void point(int[] p) {
+            if (!keep[k[0]++]) return;
+            if (s.length() > 1) s.append(',');
+            s.append(p[0]).append(',').append(p[1]).append(',').append(p[2]).append(',').append(p[3] == NO_ALT ? "null" : String.valueOf(p[3])).append(',').append(p[4]);
+        } });
+        return s.append("]").toString();
+    }
+
+    /** Saves a GPX file for map apps in dir and returns the file name. With part, also writes one there without the surroundings of start and destination. */
+    String gpx(long id, File dir, File part) throws IOException {
+        Cursor c = getReadableDatabase().rawQuery("SELECT start FROM trip WHERE id = " + id, null);
+        final long start;
+        try { if (!c.moveToFirst()) return ""; start = c.getLong(0); } finally { c.close(); }
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder " + dir);
+        String name = "drive-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date(start)) + ".gpx";
+        final int[] n = { 0 };
+        each(id, new Each() { @Override public void point(int[] p) { n[0] += POINT; } });
+        final int[] all = new int[n[0]];
+        n[0] = 0;
+        each(id, new Each() { @Override public void point(int[] p) { System.arraycopy(p, 0, all, n[0], POINT); n[0] += POINT; } });
+        write(new File(dir, name), start, all, false);
+        if (part != null) write(part, start, all, true);
+        return name;
+    }
+    private static void write(File f, long start, int[] all, boolean hide) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(f)) {
+            BufferedWriter w = new BufferedWriter(new OutputStreamWriter(out, "UTF-8"));
+            Gpx.write(w, start, all, all.length, hide);
+            w.flush();
+            out.getFD().sync();
+        }
+    }
+}

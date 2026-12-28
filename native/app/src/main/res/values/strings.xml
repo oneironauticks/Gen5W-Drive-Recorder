@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- everything except Korean uses this English. The text on the screens is in Words.java -->
+<resources>
+    <string name="app">Gen5W Drive Recorder</string>
+    <string name="ready">Records by itself when you drive off</string>
+</resources>

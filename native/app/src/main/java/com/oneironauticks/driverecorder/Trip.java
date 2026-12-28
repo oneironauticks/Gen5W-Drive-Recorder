@@ -1,0 +1,73 @@
+package com.oneironauticks.driverecorder;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.Arrays;
+
+/** The numbers and the route of one drive. Shared by this drive (Live) and the history. */
+class Trip {
+    static final int NO_ALT = Integer.MIN_VALUE;
+    static final double NONE = Double.NaN;
+
+    long id = -1, start, stop;
+    boolean gear;
+    double sec, distance, moving, driving, maxSpeed, climbed, descended, used = NONE, eff = NONE, regen = NONE, soc0 = NONE, soc = NONE;
+    final double[] uses = new double[4];                   // drivetrain, climate, electronics, battery care (Wh)
+
+    /** The route: seconds, latitude, longitude (degrees x 1,000,000), altitude (x 10), speed (km/h). Values up to n never change (another thread may be reading them). If the route changes, new arrays are made */
+    int[] t = {}, la = {}, lo = {}, high = {};
+    float[] v = {};
+    int n;
+
+    /** The numbers sent by the recorder. The signal of this drive and the saved record use the same names */
+    final void numbers(JSONObject o) {
+        start = o.optLong("start"); gear = o.optInt("gear") == 1;
+        distance = o.optDouble("distance", 0); moving = o.optDouble("moving", 0); driving = o.optDouble("driving", 0);
+        maxSpeed = o.optDouble("maxSpeed", 0); climbed = o.optDouble("climbed", 0); descended = o.optDouble("descended", 0);
+        used = o.optDouble("used", NONE); eff = o.optDouble("eff", NONE); regen = o.optDouble("regen", NONE); soc0 = o.optDouble("soc0", NONE); soc = o.optDouble("soc", NONE);
+        String[] k = { "motor", "climate", "elec", "battery" };
+        for (int i = 0; i < 4; i++) uses[i] = Math.max(0, o.optDouble(k[i], 0));
+    }
+    /** Only the finished drives in the answer to Recorder.ask("trips"), newest first */
+    static Trip[] saved(String text) { try { return saved(new JSONArray(text.isEmpty() ? "[]" : text)); } catch (JSONException e) { return new Trip[0]; } }
+    static Trip[] saved(JSONArray a) {
+        try {
+            Trip[] all = new Trip[a.length()]; int n = 0;
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i); if (o.optInt("open") != 0) continue;
+                Trip t = all[n++] = new Trip(); t.numbers(o); t.id = o.optLong("id"); t.stop = o.optLong("stop"); t.sec = (t.stop - t.start) / 1000.0;
+            }
+            all = Arrays.copyOf(all, n);
+            Arrays.sort(all, new java.util.Comparator<Trip>() { @Override public int compare(Trip a, Trip b) { return Long.compare(b.start, a.start); } });       // in some records, number and date are not in the same order
+            return all;
+        } catch (JSONException e) { return new Trip[0]; }
+    }
+
+    final void empty() { n = 0; t = la = lo = high = new int[0]; v = new float[0]; }
+    final void add(int[] a, int from) {
+        int more = (a.length - from) / 5;
+        if (n + more > t.length) { int size = (n + more) * 3 / 2 + 64; t = Arrays.copyOf(t, size); la = Arrays.copyOf(la, size); lo = Arrays.copyOf(lo, size); high = Arrays.copyOf(high, size); v = Arrays.copyOf(v, size); }
+        for (int i = from; i + 4 < a.length; i += 5, n++) { t[n] = a[i]; la[n] = a[i + 1]; lo[n] = a[i + 2]; high[n] = a[i + 3]; v[n] = a[i + 4] * 0.036f; }
+    }
+    static int[] points(JSONArray a) { int[] p = new int[a.length() / 5 * 5]; for (int i = 0; i < p.length; i++) p[i] = a.isNull(i) ? NO_ALT : a.optInt(i); return p; }
+    /** The answer to Recorder.ask("track"). Thousands of numbers, so it is unpacked on the recorder thread */
+    static int[] points(String text) { try { return points(new JSONArray(text.isEmpty() ? "[]" : text)); } catch (JSONException e) { return new int[0]; } }
+
+    /** Share by use, %. Like the stock energy tab, the largest one gets the remainder, so it always adds up to 100 */
+    final int[] shares() {
+        double sum = 0; int big = 0, left = 100; for (int i = 0; i < 4; i++) { sum += uses[i]; if (uses[i] > uses[big]) big = i; }
+        int[] p = new int[4]; if (!(sum > 0)) return p;
+        for (int i = 0; i < 4; i++) if (i != big) left -= p[i] = (int) Math.round(uses[i] / sum * 100);
+        p[big] = left; return p;
+    }
+
+    /** The time to show (seconds): while not in P. Only records without a gear and without any movement show the elapsed time as it is */
+    double time() { return gear || driving > 0 ? driving : sec; }
+    static int kmh(double ms) { return (int) Math.floor(ms * 3.6 + 0.03); }
+    int average() { return driving > 0 ? (int) Math.round(distance / driving * 3.6) : 0; }
+    /** km/kWh. This drive: the number the cluster shows (eff). History: distance / energy used. NONE while it is too short or hardly any energy was used, because it means nothing then */
+    double efficiency() { return Double.isNaN(eff) ? efficiency(distance, used) : eff; }
+    static double efficiency(double m, double wh) { return wh > 20 && m >= 500 ? Math.min(99, m / wh) : NONE; }
+}

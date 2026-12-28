@@ -1,0 +1,399 @@
+package com.oneironauticks.driverecorder;
+
+import android.app.Application;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Process;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.mozilla.geckoview.GeckoRuntime;
+import org.mozilla.geckoview.GeckoWebExecutor;
+import org.mozilla.geckoview.WebRequest;
+import org.mozilla.geckoview.WebResponse;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Downloads only the map of the country we are in, and only over Wi-Fi. A person has to press the button.
+ * Each time Wi-Fi connects, it checks whether the server has a new version of any map here (60 bytes per map). Installed versions are kept in MapLog.
+ * Only one thing starts by itself: when there is no map of this place yet, the country is clear, and the Wi-Fi costs no data (first).
+ *
+ * GeckoWebExecutor does the network part. It shares only the name with Gecko: it turns on the encryption the server asks for (TLS 1.2 GCM) and downloads with the car's own networking.
+ * If Wi-Fi drops it stops, and resumes when Wi-Fi is back. The map is swapped only after it is complete and has passed the check, so the map in use stays intact if the power goes off midway.
+ */
+public final class MapUpdate {
+    public interface Listener { void onMap(String json); }
+
+    static final String HOST = "download.mapsforge.org";
+    private static final String TAG = "MapUpdate", BASE = "https://" + HOST + "/maps/v5/";
+    private static final long HOUR = 3600000L, DAY = 24 * HOUR;
+    /** for tests: pretend to be on Wi-Fi. null = the real state */
+    static volatile Boolean fakeWifi;
+
+    private static MapUpdate instance;
+    public static synchronized MapUpdate get(Application app) { if (instance == null) instance = new MapUpdate(app); return instance; }
+
+    private final Application app;
+    private final MapTiles tiles;
+    private final MapFiles files;
+    private final MapLog log;
+    private final SharedPreferences prefs;
+    private final Handler h;
+    private volatile Listener listener;
+    private volatile boolean stop;
+    private Thread worker;
+    // state shown on the screen
+    private Region region;                        // the map being handled. null = the country is unknown, or the map of this place is not on the list
+    private Region local;                         // the map of this place. Differs from region only while the map of another country is being updated
+    private boolean online, due;                  // Wi-Fi has just connected, so look for new versions
+    private long tried;
+    private String state = "idle";                // idle checking downloading waiting(Wi-Fi) paused verifying copying failed
+    private String problem = "";
+    private long total, done;
+
+    private MapUpdate(Application app) {
+        this.app = app;
+        tiles = MapTiles.get(app);
+        files = new MapFiles(app);
+        log = new MapLog(new File(files.dir(), "versions.txt"));
+        prefs = app.getSharedPreferences("map", Context.MODE_PRIVATE);
+        HandlerThread t = new HandlerThread("map", Process.THREAD_PRIORITY_LESS_FAVORABLE);       // the screen waits for this: at BACKGROUND it hardly gets any CPU when the car is busy. Long work is done by map-work
+        t.start();
+        h = new Handler(t.getLooper());
+        app.registerReceiver(new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { h.post(network); } }, new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
+        h.post(new Runnable() { @Override public void run() { noteOwned(); pick(); } });
+    }
+
+    public void setListener(Listener l) { listener = l; h.removeCallbacks(look); if (l != null) h.post(look); }
+    /** The position may come late or the car may cross a border, so look at the country again every 30 seconds while the screen is on. */
+    private final Runnable look = new Runnable() { @Override public void run() { pick(); network.run(); if (listener != null) h.postDelayed(this, Recorder.get(app).where() == null ? 5000 : 30000); } };
+
+    // ---- called from the screen ----
+    public void ask(final String what, final String arg) {
+        h.post(new Runnable() { @Override public void run() {
+            if (region == null && (what.equals("mapStart") || what.equals("mapPause") || what.equals("mapUsb"))) return;
+            switch (what) {
+                case "mapCheck": check(false); break;
+                case "mapStart": want(true); start(); break;
+                case "mapPause": want(false); stop = true; if (worker == null) set("paused"); break;
+                case "mapUsb": copy(); break;
+                case "mapRegion": if (worker == null && Region.byId(app, arg) != null) { prefs.edit().putString("region", arg).commit(); want(false); pick(); tell(); } break;
+                case "mapGet":                    // choose a country on the drive screen and download it at once
+                    if (worker != null || Region.byId(app, arg) == null) break;
+                    prefs.edit().putString("region", arg).commit(); pick();
+                    if (region != null && region.id.equals(arg)) { want(true); start(); } else tell();
+                    break;
+                case "mapUpdate": {               // a new version for one of the maps here. It need not be the map of this place
+                    Region r = Region.byId(app, arg);
+                    if (worker == null && r != null && files.file(r).length() > 0) { aim(r); want(true); start(); }
+                    break;
+                }
+                default: break;
+            }
+        } });
+    }
+
+    // ---- which country ----
+    /** The maps for this place. If the position is not known yet: the last country, or on the first run the countries whose maps are in the car or on a USB drive. */
+    private List<Region> here() {
+        double[] at = Recorder.get(app).where();
+        if (at != null) return Region.at(app, at[0], at[1]);
+        List<Region> l = new ArrayList<>();
+        Region last = Region.byId(app, prefs.getString("last", ""));
+        if (last != null) l.add(last);
+        else { Set<String> have = files.owned(); have.addAll(files.onUsb()); for (Region r : Region.all(app)) if (have.contains(r.id)) l.add(r); }
+        return l;
+    }
+    /** The map that fits where we are. If an update of another country's map was interrupted, finish that first. If there is no map of this place at all, this place comes first. */
+    private void pick() {
+        if (worker != null) return;
+        Set<String> owned = files.owned();
+        local = Region.choose(here(), prefs.getString("region", ""), owned);
+        if (local != null) prefs.edit().putString("last", local.id).commit();
+        tiles.prefer(local);
+        Region half = Region.byId(app, prefs.getString("wanted", ""));
+        Region now = half != null && owned.contains(half.id) && (local == null || owned.contains(local.id)) ? half : local;
+        if (now != region) aim(now);
+    }
+    private void aim(Region r) {
+        region = r; state = "idle"; problem = ""; done = 0; total = 0;
+        if (r == null) return;
+        done = part().length(); total = prefs.getLong("latestSize." + r.id, 0);
+        if (wanted()) state = "waiting"; else if (done > 0) state = "paused";
+    }
+
+    // ---- version: when the map was made, as written in the header of the map file ----
+    /** Also records maps that did not come through the app (NEMESIS install). */
+    private void noteOwned() {
+        for (String id : files.owned()) {
+            Region r = Region.byId(app, id);
+            long[] own = r == null ? null : Region.header(files.file(r));
+            if (own != null) note(r, own, files.file(r).lastModified(), "usb");
+        }
+    }
+    private void note(Region r, long[] head, long at, String from) {
+        try { log.note(r.id, head[0], head[1], at, from); } catch (IOException e) { Log.w(TAG, "version not logged: " + e); }
+    }
+    /** The version on the server. 0 if it has never been checked. */
+    private long latest(Region r) { return prefs.getLong("latest." + r.id, 0); }
+    private void learned(Region r, long[] head) { prefs.edit().putLong("latest." + r.id, head[0]).putLong("latestSize." + r.id, head[1]).putLong("checked." + r.id, System.currentTimeMillis()).commit(); }
+    private boolean fresh(Region r, long[] own) { return latest(r) > 0 && (own == null || latest(r) > own[0]); }
+
+    private File part() { return new File(files.dir(), region.id + ".part"); }
+
+    /** Whether a download was requested and is not finished yet. Remembered per country, so it resumes after the app was closed. */
+    private boolean wanted() { return region != null && prefs.getString("wanted", "").equals(region.id); }
+    private void want(boolean on) { prefs.edit().putString("wanted", on ? region.id : "").commit(); }
+
+    // ---- Wi-Fi ----
+    private boolean wifi() {
+        if (fakeWifi != null) return fakeWifi;
+        if (joined()) return true;
+        NetworkInfo n = ((ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE)).getActiveNetworkInfo();
+        return n != null && n.isConnected() && n.getType() == ConnectivityManager.TYPE_WIFI;
+    }
+    /**
+     * Whether a separately installed USB Wi-Fi driver is connected as wlan1. The stock Wi-Fi is busy with the hotspot and does not know about this connection,
+     * and ConnectivityManager answers that the car's modem is in use. When it disconnects, the driver removes the address.
+     */
+    private static boolean joined() {
+        try {
+            NetworkInterface n = NetworkInterface.getByName("wlan1");
+            if (n == null || !n.isUp()) return false;
+            for (InetAddress a : Collections.list(n.getInetAddresses())) if (a instanceof Inet4Address && !a.isAnyLocalAddress()) return true;
+        } catch (SocketException e) { Log.w(TAG, "wlan1 not readable: " + e); }
+        return false;
+    }
+    /** Whether this Wi-Fi may cost data (a phone hotspot). There is no way to know for wlan1, so assume it does. */
+    private boolean metered() { return fakeWifi == null && (joined() || ((ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE)).isActiveNetworkMetered()); }
+
+    private final Runnable network = new Runnable() {
+        @Override public void run() {
+            boolean on = wifi();
+            if (on && !online) due = true;
+            online = on;
+            if (!on && worker != null) stop = true;                                                     // cut off during the download
+            else if (on && worker == null && state.equals("waiting") && wanted() && !metered() && Engine.runtime() != null) start();
+            else if (on && worker == null && state.equals("waiting") && metered()) { problem = ""; set("paused"); }     // it does not resume by itself, so show the resume button
+            else if (on && first()) { want(true); start(); }
+            else if (on) autoCheck();
+            tell();
+        }
+    };
+
+    /** Whether it may download without asking. After a stop or a failure (state is not idle), wait for a person to press. */
+    private boolean first() {
+        return region != null && state.equals("idle") && region == local && files.file(region).length() == 0 && Engine.runtime() != null
+                && Recorder.get(app).where() != null && here().size() == 1 && !metered();
+    }
+
+    /** For tests: look again right now. */
+    void poke() { h.removeCallbacks(look); h.post(look); }
+
+    // ---- is there a new map ----
+    /** Each time Wi-Fi connects (at most once in 1 hour), and once a day while connected. Never downloads by itself. */
+    private void autoCheck() {
+        if (worker != null || Engine.runtime() == null) return;
+        long now = System.currentTimeMillis(), since = Math.abs(now - prefs.getLong("checkedAt", 0));
+        boolean time = since > (due ? HOUR : DAY) || (region != null && latest(region) == 0);
+        if (!time) { due = false; return; }
+        if (Math.abs(now - tried) < 10 * 60000L) return;              // do not keep asking a server that does not answer
+        tried = now; due = false;
+        check(true);
+    }
+
+    /** Every map here and the map of this place. quiet = it looked by itself, so a failure is not reported. */
+    private void check(final boolean quiet) {
+        if (worker != null) return;
+        if (!wifi()) { problem = "wifi"; tell(); return; }
+        final List<Region> all = new ArrayList<>();
+        Set<String> ids = files.owned();
+        for (Region r : new Region[] { region, local }) if (r != null) ids.add(r.id);
+        for (String id : ids) { Region r = Region.byId(app, id); if (r != null) all.add(r); }
+        if (all.isEmpty()) return;
+        problem = "";
+        final String before = region != null && part().length() > 0 ? "paused" : "idle";
+        set("checking");
+        run(new Work() { @Override public String go() throws Exception {
+            int ok = 0;
+            Exception bad = null;
+            for (Region r : all) {
+                try {
+                    WebResponse a = fetch(r, 0, 59, null);
+                    long[] head = null;
+                    try (InputStream in = a.body) { if (a.statusCode == 206) head = Region.header(in); }
+                    if (head == null) throw new IOException("status " + a.statusCode);
+                    learned(r, head);
+                    ok++;
+                } catch (Exception e) { bad = e; Log.w(TAG, "check failed: " + e); if (!wifi()) break; }
+            }
+            if (ok > 0) prefs.edit().putLong("checkedAt", System.currentTimeMillis()).commit();
+            else if (!quiet) throw bad;
+            return before;
+        } });
+    }
+
+    // ---- download ----
+    private void start() {
+        if (worker != null) return;
+        if (!wifi()) { set("waiting"); return; }
+        final Region r = region;
+        final File part = part();
+        problem = "";
+        done = part.length();
+        set("downloading");
+        run(new Work() { @Override public String go() throws Exception {
+            String tag = prefs.getString("etag." + r.id, "");
+            WebResponse a = fetch(r, done, -1, done > 0 ? tag : null);
+            boolean resumed = a.statusCode == 206 && done > 0;
+            Log.i(TAG, "status " + a.statusCode + " from " + (resumed ? done : 0));
+            if (a.statusCode != 200 && a.statusCode != 206) { if (a.statusCode == 416) part.delete(); throw new IOException("status " + a.statusCode); }
+            if (!resumed) done = 0;                                  // from the start if the map on the server has changed
+            long size = done + Long.parseLong(header(a, "Content-Length"));
+            total = size;
+            prefs.edit().putString("etag." + r.id, header(a, "ETag")).commit();
+            if (files.dir().getUsableSpace() < size - done + (100L << 20)) { a.body.close(); problem = "space"; return "failed"; }
+            a.setReadTimeoutMillis(30000);
+            long told = 0;
+            try (InputStream in = a.body; FileOutputStream out = new FileOutputStream(part, resumed)) {
+                byte[] b = new byte[1 << 16];
+                for (int n; (n = in.read(b)) >= 0; ) {
+                    out.write(b, 0, n);
+                    done += n;
+                    if (stop || !wifi()) { out.getFD().sync(); return wanted() ? "waiting" : "paused"; }
+                    long now = System.currentTimeMillis();
+                    if (now - told > 1000) { told = now; tell(); }
+                }
+                out.getFD().sync();
+            }
+            if (part.length() < size) throw new IOException("short: " + part.length() + " of " + size);
+            state = "verifying"; tell();
+            if (Region.header(part) == null) { part.delete(); done = 0; throw new IOException("damaged"); }
+            long[] head = Region.header(part);
+            tiles.replace(r, part);
+            learned(r, head); note(r, head, System.currentTimeMillis(), "wifi");
+            want(false);
+            done = 0;
+            return "idle";
+        } });
+    }
+
+    /** Copies the map from the USB drive. Works without Wi-Fi. */
+    private void copy() {
+        final Region r = region;
+        final File from = files.usb(r);
+        if (worker != null || from == null) return;
+        problem = ""; done = 0; total = from.length();
+        set("copying");
+        run(new Work() { @Override public String go() throws Exception {
+            File to = new File(files.dir(), r.id + ".usb");
+            if (files.dir().getUsableSpace() < from.length() + (100L << 20)) { problem = "space"; return "failed"; }
+            long told = 0;
+            try (InputStream in = new java.io.FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
+                byte[] b = new byte[1 << 18];
+                for (int n; (n = in.read(b)) > 0; ) { out.write(b, 0, n); done += n; long now = System.currentTimeMillis(); if (now - told > 1000) { told = now; tell(); } }
+                out.getFD().sync();
+            } catch (IOException e) { to.delete(); throw e; }
+            if (Region.header(to) == null) { to.delete(); throw new IOException("damaged"); }
+            long[] head = Region.header(to);
+            tiles.replace(r, to);
+            note(r, head, System.currentTimeMillis(), "usb");
+            done = 0; total = 0;
+            return "idle";
+        } });
+    }
+
+    private interface Work { String go() throws Exception; }
+    private void run(final Work w) {
+        stop = false;
+        worker = new Thread("map-work") { @Override public void run() {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+            String next;
+            try { next = w.go(); }
+            catch (Exception e) {
+                Log.w(TAG, "failed: " + e);
+                next = !wifi() && wanted() ? "waiting" : "failed";
+                if (problem.isEmpty()) problem = "network";
+            }
+            final String end = next;
+            h.post(new Runnable() { @Override public void run() { worker = null; set(end); } });
+        } };
+        worker.start();
+    }
+
+    /** From from to to (to the end if to < 0). With a tag, the server resumes only if its file has not changed. */
+    private WebResponse fetch(Region r, long from, long to, String tag) throws Exception {
+        GeckoRuntime rt = Engine.runtime();
+        if (rt == null) throw new IOException("engine not started");
+        WebRequest.Builder b = new WebRequest.Builder(BASE + r.path).header("Accept-Encoding", "identity").cacheMode(WebRequest.CACHE_MODE_NO_STORE);
+        if (to >= 0 || from > 0) b.header("Range", "bytes=" + from + "-" + (to >= 0 ? String.valueOf(to) : ""));
+        if (tag != null && !tag.isEmpty()) b.header("If-Range", tag);
+        try { return new GeckoWebExecutor(rt).fetch(b.build(), GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS).poll(30000); }
+        catch (Exception e) { throw e; }
+        catch (Throwable t) { throw new IOException(t); }
+    }
+    private static String header(WebResponse r, String name) throws IOException {
+        for (Map.Entry<String, String> e : r.headers.entrySet()) if (e.getKey().equalsIgnoreCase(name)) return e.getValue();
+        throw new IOException("no " + name);
+    }
+
+    // ---- to the screen ----
+    /** Versions of one map: the one here (date), the one on the server (newDate), the install record (at, from, prev = the version before). */
+    private JSONObject version(Region r, long[] own) throws JSONException {
+        JSONObject o = new JSONObject().put("id", r.id).put("name", r.name());
+        if (own != null) {
+            o.put("date", own[0]).put("size", own[1]);
+            List<MapLog.Entry> past = log.of(r.id);
+            if (!past.isEmpty()) { MapLog.Entry e = past.get(past.size() - 1); o.put("at", e.at).put("from", e.from); }
+            if (past.size() > 1) o.put("prev", past.get(past.size() - 2).date);
+        }
+        if (latest(r) > 0) o.put("newDate", latest(r)).put("checked", prefs.getLong("checked." + r.id, 0)).put("fresh", fresh(r, own));
+        long size = prefs.getLong("latestSize." + r.id, 0);
+        return o.put("mb", size > 0 ? Math.round(size / 1e6) : r.mb);
+    }
+    private void set(String s) { state = s; Log.i(TAG, s + " " + problem + " " + done); tell(); }
+    private void tell() {
+        Listener l = listener;
+        if (l == null) return;
+        try {
+            if (region == null) {
+                l.onMap(new JSONObject().put("id", "").put("name", "").put("mb", 0).put("choices", new JSONArray()).put("others", new JSONArray()).put("state", "idle").put("problem", Recorder.get(app).where() == null ? "" : "place")
+                        .put("wifi", wifi()).put("metered", false).put("usb", false).put("done", 0).put("total", 0).toString());
+                return;
+            }
+            long[] own = Region.header(files.file(region));
+            JSONArray choices = new JSONArray(), others = new JSONArray();
+            for (Region r : here()) choices.put(new JSONObject().put("id", r.id).put("name", r.name()).put("mb", r.mb));
+            for (String id : new java.util.TreeSet<>(files.owned())) {
+                Region r = Region.byId(app, id);
+                if (r != null && r != region) others.put(version(r, Region.header(files.file(r))).put("part", new File(files.dir(), r.id + ".part").length()));
+            }
+            File stick = files.usb(region);
+            JSONObject o = version(region, own).put("lat", region.lat()).put("lon", region.lon()).put("choices", choices).put("others", others).put("state", state).put("problem", problem)
+                    .put("wifi", wifi()).put("metered", metered()).put("usb", stick != null && (own == null || Region.header(stick)[0] > own[0])).put("done", done).put("total", total);
+            l.onMap(o.toString());
+        } catch (JSONException e) { throw new RuntimeException(e); }
+    }
+}

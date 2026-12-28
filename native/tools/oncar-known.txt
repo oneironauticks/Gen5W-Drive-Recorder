@@ -1,0 +1,5 @@
+# <class of the app> <what the car lacks>  <why it is fine>. With * after the class: everything in that class
+Lorg/oscim/android/theme/ContentResolverResourceProvider$$ExternalSyntheticApiModelOutline0; *  reads themes from a documents folder: we never call it
+Lorg/slf4j/MDC; Lorg/slf4j/impl/StaticMDCBinder;  uses an empty one of its own if missing (catches NoClassDefFoundError)
+Lorg/slf4j/MarkerFactory; Lorg/slf4j/impl/StaticMarkerBinder;  same as above
+Lorg/mapsforge/map/android/graphics/AndroidCanvas$$ExternalSyntheticApiModelOutline0; *  only called from Android 8 (26) on: AndroidCanvas.setClipDifference checks SDK_INT first (confirmed in the bytecode). Reading themes from a documents folder is never called by us

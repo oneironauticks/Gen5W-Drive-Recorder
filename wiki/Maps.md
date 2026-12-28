@@ -1,0 +1,62 @@
+English | [한국어](지도)
+
+The app draws OpenStreetMap maps stored in the car, so it needs no internet while you drive. It records your drives even where you have no map.
+
+There are 401 maps. Most countries have one each. Large ones such as the US, Germany and Japan are split into states or regions. You can look up every name and size in the [map list](Map-list).
+
+## How much fits
+**The car holds about 500 MB of maps in total** (measured on an EV6), so pick only the places you will drive in. To add a map, you need 100 MB of free space on top of the size of the map. 40 maps are over 500 MB by themselves, including California (897 MB) and Norway (1.8 GB).
+
+You can't delete a map in the app. Uninstalling the app removes all of them, but it deletes your recordings too.
+
+## Download in the car
+1. Connect the car to Wi-Fi.
+2. If you have no map for where you are, the Drive screen offers it. Press "Get" there or on the Map screen.
+
+The first map downloads by itself if only one map covers your location and the Wi-Fi isn't a phone hotspot. If it might be a hotspot, the app tells you how much data the map will use. When a download over a hotspot is interrupted, it waits until you press "Resume download".
+
+The app only offers the map for where you are now. To add another place ahead of time, use USB.
+
+## Install from USB
+Put the map files at the top level of the USB drive, next to `NEMESIS.data` and the zip file, and install as usual. The maps are installed along with the app.
+
+- Keep the original file names, such as `south-korea.map`.
+- Maps that are already in the car stay as they are.
+- Maps are copied in order of file name. If one doesn't fit, it is skipped and the app is installed anyway.
+
+You can also add a map later. Plug in a USB drive that has the map for where you are, and press "Copy from USB" on the Map screen. This button hasn't been tested in a car yet.
+
+## Pick maps with the build tool
+The build tool can also download map files to your computer. For this it needs only Python (see [Setting up your computer](Setting-up-your-computer)).
+```bash
+cd native
+./drive.py --help                    # commands and the list of regions
+./drive.py maps europe               # countries in Europe and their map sizes
+./drive.py get europe                # pick several countries in Europe and download them
+./drive.py get switzerland california    # download countries or states by name
+./drive.py build --map us            # pick several US states and include them in the package
+```
+Go into a region and add countries or states one at a time. You can't download a whole continent or a large country at once, because it wouldn't fit in the car. Europe alone is about 25 GB.
+
+| What you type | What happens |
+|---|---|
+| A number or a name | Adds the map, or removes it if you already added it |
+| `1 3` or `norway, austria` | Adds several maps at once |
+| A region, such as `germany` | Goes into that region |
+| Enter | Goes back, or finishes if you are in the first list |
+
+- Your picks stay when you move to another region. After each one the tool shows the total size, and it warns you when the total goes over 500 MB.
+- `*` marks maps you already have. `!` marks a single map over 500 MB.
+- `georgia` is both a country and a US state, so the tool asks which one you mean. You can skip the question by typing `europe/georgia` for the country or `us-georgia` for the state.
+- Downloaded maps stay in the `map` folder. You can copy them from there straight to a USB drive.
+- You can't get less than one whole map, for example only part of California.
+
+## Updates
+The app looks for newer maps when the car connects to Wi-Fi, and once a day while it stays connected. If it finds one, a dot appears on the Map button.
+
+The update starts only when you press "Update". The server has no partial updates, so the app downloads the whole map again. You can keep using the current map in the meantime. The app replaces it once the new one has been downloaded and checked.
+
+On your computer, `./drive.py get` followed by the name of a map downloads it again only if there is a newer version.
+
+## Where the maps come from
+[Mapsforge](https://download.mapsforge.org/maps/v5/) makes the map files from [OpenStreetMap](https://www.openstreetmap.org/copyright) data. © OpenStreetMap contributors, ODbL.

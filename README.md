@@ -1,0 +1,96 @@
+# Gen5W Drive Recorder
+
+English | [한국어](README.ko.md)
+
+Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly on Hyundai and Kia gen5w head units and records where you drove, how you drove and how much energy you used. You don't need a phone or a server, and your recordings stay in the car. It doesn't record video.
+
+![Drive](native/doc/night-3d-en.png)
+
+## What it does
+
+### Drive
+- Draws your route on the map, colored by speed.
+- Shows distance, time, average and top speed, efficiency and altitude. The efficiency is the same number you see on the instrument cluster.
+- Shows how much power the car is using right now, split into drive, climate, devices and battery care. While the car is charging, it shows the charging power.
+- Starts recording when you drive off, and ends the drive once you have been parked for more than 10 minutes. If you would rather do this yourself, turn off Auto start.
+- Keeps drawing your route in tunnels where GPS drops out, using the car's speed and the roads on the map.
+
+### History
+![History](native/doc/history-en.png)
+
+Open any past drive to see its route, efficiency, energy use and altitude graph. You can select several drives and delete them together.
+
+To send a drive to your phone, connect the phone to the car's hotspot and scan the QR code on the screen. You get a photo (JPG) or a GPX file, and you can hide the 500 m around the start and the end.
+
+### Efficiency
+![Efficiency](native/doc/efficiency-en.png)
+
+See how your efficiency over the last week, month or year compares with the period before it. Tap the graph to see the numbers for that day.
+
+### Map
+![Map](native/doc/map-en.png)
+
+The app uses OpenStreetMap maps stored in the car, so you don't need internet while driving. There are maps for 401 regions around the world. You can add them over Wi-Fi or from USB, and the app tells you when a newer version is out.
+
+You can view the map north up, heading up or in 3D, and zoom in to a 5 m scale. Drives are recorded even where you have no map.
+
+The app has day and night screens and works in English and Korean. When you open the stock panel on the right, the layout adjusts to the space that is left. In valet mode it hides your route and past drives.
+
+> The distances and energy figures in the screenshots are only examples.
+
+## Requirements
+- An electric car with a gen5w head unit (Android 4.4). See the tested head units below.
+- [NEMESIS](https://github.com/xwtk/hmg_nemesis) 1.18.0 installed on the head unit. This is the version the app is built for and tested with, so if yours is older, update NEMESIS first.
+- A USB drive
+
+### Tested head units
+| Car | Chip | Firmware |
+|---|---|---|
+| Kia EV6 (Korea) | Telechips TCC803x (TCC8031) | `CVEV.KOR.S5W_M.V040.001.261103` |
+
+The app hasn't been tested on any other chip or firmware. New ones are added here once they are confirmed. You can find your firmware version in the car under General Settings > SW Info. NEMESIS supports only head units with `S5W_M` in the version, so `S5W_L` won't work.
+
+## Installation
+1. Download these two files from the release.
+   - `NEMESIS.data`
+   - `com.oneironauticks.driverecorder.zip`
+2. Copy both files to the top level of the USB drive. **Don't unzip the zip file.**
+3. Plug the USB drive into the car and install with NEMESIS. In the app list, it is called "Gen5W Drive Recorder".
+
+After that, you can download maps in the app over Wi-Fi. If you would rather install them from USB, copy the map files (for example `south-korea.map`) next to the two files. The [Maps](../../wiki/Maps) page explains how to get map files and how much fits in the car.
+
+Updating keeps your recordings and maps. **Uninstalling the app also deletes your recordings and the maps stored in it.**
+
+## Privacy
+- Your routes and recordings are stored only in the car. They leave it only when you share them.
+- The only server the app connects to is the map server (`download.mapsforge.org`). It doesn't send your location there, but the server can see which map you download.
+
+## Building
+You need Python 3.8 or later, JDK 17 and the Android SDK. The commands are the same on macOS, Linux and Windows, except that on Windows you type `py drive.py` instead of `./drive.py`. Building on Linux and Windows hasn't been tested yet.
+
+```bash
+cd native
+./drive.py check          # check that everything you need is there
+./drive.py build          # make the files for the USB drive
+```
+
+`build` asks whether you want to include maps. When it is done, copy the files in `native/dist/drive-recorder` to the top level of the USB drive. The tool's messages are in Korean for now.
+
+If you haven't used this computer for building before, start with [Setting up your computer](../../wiki/Setting-up-your-computer), then read [Building](../../wiki/Building).
+
+## Documentation
+You can find the details in the [wiki](../../wiki/Home).
+- Maps: [Maps](../../wiki/Maps), [Map list](../../wiki/Map-list)
+- Building: [Setting up your computer](../../wiki/Setting-up-your-computer), [Building](../../wiki/Building), [Signing key](../../wiki/Signing-key), [Packaging for NEMESIS](../../wiki/Packaging-for-NEMESIS)
+
+## Credits
+| | License |
+|---|---|
+| Map data © OpenStreetMap contributors | ODbL 1.0 |
+| VTM, Mapsforge | LGPL 3.0 |
+| AndroidSVG | Apache 2.0 |
+| SLF4J, kXML 2 | MIT |
+| Pretendard (modified) | SIL OFL 1.1 |
+
+## License
+The app's own code is under the [MIT License](LICENSE). The libraries, font and map data keep their own licenses. [Third-party notices](THIRD_PARTY_NOTICES.md) lists all of them with their copyright and license texts. In the car, press "Open-source licenses" on the Map screen to read the same texts.

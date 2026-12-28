@@ -1,0 +1,62 @@
+package com.oneironauticks.driverecorder;
+
+import java.util.Calendar;
+
+/** The text on the screen. Everything except Korean is English. */
+final class Words {
+    private Words() { }
+    static String say(String ko, String en) { return Lang.ko() ? ko : en; }
+
+    static String time(double sec) {
+        long s = Math.max(0, Math.round(sec)), h = s / 3600, m = s / 60 % 60;
+        if (Lang.ko()) return h > 0 ? h + "시간 " + m + "분" : m > 0 ? m + "분" : s + "초";
+        return h > 0 ? h + " h " + m + " min" : m > 0 ? m + " min" : s + " s";
+    }
+    /** "excluding 44 s stopped, 5 min parked" */
+    static String rests(Trip v) {
+        double parked = Math.max(0, v.sec - v.driving); StringBuilder b = new StringBuilder();
+        if (v.driving > 0) b.append(say("정차 ", "Stopped ")).append(time(Math.max(0, v.driving - v.moving)));
+        if (v.gear && parked >= 60) b.append(b.length() > 0 ? ", " : "").append(say("주차 " + time(parked) + " 제외", "parked " + time(parked) + " (not counted)"));
+        else if (!v.gear && v.driving > 0) b.append(b.length() > 0 ? ", " : "").append(say("기어 정보 없음", "no gear signal"));
+        return b.toString();
+    }
+    // ---- dates ----
+    private static final String WEEK = "일월화수목금토"; private static final String[] DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }, MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    private static Calendar at(long ms) { Calendar c = Calendar.getInstance(); c.setTimeInMillis(ms); return c; }
+    private static int date(Calendar c) { return c.get(Calendar.DAY_OF_MONTH); }
+    private static char week(Calendar c) { return WEEK.charAt(c.get(Calendar.DAY_OF_WEEK) - 1); }
+    private static String day3(Calendar c) { return DAYS[c.get(Calendar.DAY_OF_WEEK) - 1].substring(0, 3); }
+    private static String month(Calendar c) { return Lang.ko() ? c.get(Calendar.MONTH) + 1 + "월" : MONTHS[c.get(Calendar.MONTH)]; }
+    static String clock(long ms) { Calendar c = at(ms); int m = c.get(Calendar.MINUTE); return c.get(Calendar.HOUR_OF_DAY) + (m < 10 ? ":0" : ":") + m; }
+    static String month(long ms) { return month(at(ms)); }
+    static String date(long ms) { return String.valueOf(date(at(ms))); }
+    /** "Mon, Aug 3" (month 8, day 3) */
+    static String day(long ms) { Calendar c = at(ms); return Lang.ko() ? month(c) + " " + date(c) + "일 (" + week(c) + ")" : day3(c) + ", " + month(c) + " " + date(c); }
+    static String weekday(long ms) { Calendar c = at(ms); return Lang.ko() ? week(c) + "요일" : DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]; }
+    /** "Aug 3, 2026" (month 8) */
+    static String full(long ms) { Calendar c = at(ms); return Lang.ko() ? c.get(Calendar.YEAR) + "년 " + month(c) + " " + date(c) + "일" : month(c) + " " + date(c) + ", " + c.get(Calendar.YEAR); }
+    static String monthYear(long ms) { Calendar c = at(ms); return Lang.ko() ? c.get(Calendar.YEAR) + "년 " + month(c) : month(c) + " " + c.get(Calendar.YEAR); }
+    /** dates below the graph */
+    static String tick(long ms, int period) { Calendar c = at(ms); return period == Slots.YEAR ? month(c) : period == Slots.MONTH ? c.get(Calendar.MONTH) + 1 + "/" + date(c) : Lang.ko() ? date(c) + "일 (" + week(c) + ")" : day3(c) + " " + date(c); }
+
+    // ---- efficiency ----
+    static String[] periods() { return Lang.ko() ? new String[] { "주간", "월간", "연간" } : new String[] { "Week", "Month", "Year" }; }
+    static String span(int period) { return Lang.ko() ? new String[] { "7일", "30일", "12달" }[period] : new String[] { "7 days", "30 days", "12 months" }[period]; }
+    /** by = in steps of 0.1 km/kWh */
+    static String than(int period, long by) {
+        String s = span(period), n = Hud.fixed(Math.abs(by) / 10.0, 1);
+        return by == 0 ? say("그 전 " + s + "과 같음", "Same as the previous " + s) : say("그 전 " + s + "보다 " + n + (by > 0 ? " 높음" : " 낮음"), n + (by > 0 ? " above" : " below") + " previous " + s);
+    }
+
+    /** What is going on now. "" if there is nothing to tell */
+    static String state(Live v) {
+        if (v.note != null && !v.on) return v.note;
+        if (!Double.isNaN(v.charge)) return say("충전 중", "Charging");
+        if (!v.heard) return say("연결 중", "Connecting");
+        if (!v.fix) return say("GPS 신호를 기다리는 중", "Waiting for GPS");
+        if (v.guess) return say("GPS 없음, 위치를 계산해 기록 중", "No GPS, estimating position");
+        return !v.on ? "" : v.parked ? say("주차 중", "Parked") : say("기록 중", "Recording");
+    }
+    static String[] uses() { return Lang.ko() ? new String[] { "구동계", "공조", "전장", "배터리 케어" } : new String[] { "Drive", "Climate", "Devices", "Battery" }; }
+    static String view(int mode) { return mode == Ground.NORTH ? say("북쪽 위", "North up") : mode == Ground.AHEAD ? say("진행 방향", "Heading up") : "3D"; }
+}

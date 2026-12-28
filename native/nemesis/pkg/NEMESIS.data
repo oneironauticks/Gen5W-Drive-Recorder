@@ -1,0 +1,29 @@
+[nemesis]
+version=1.2
+id=com.oneironauticks.driverecorder
+name=Gen5W Drive Recorder
+type=application,service
+package-version=1.0.0
+short-desc=Records your drives on a 3D map
+detailed-desc=Records where you drove and the electricity you used, on a map that turns with the car. Maps come over Wi-Fi or USB. Updating keeps the records; uninstalling deletes them.
+os=any
+models=any
+postinstall=scripts/post.sh
+preuninstall=scripts/preun.sh
+
+# No package/component key on purpose: with one, NEMESIS (1.18.0 too) runs "pm uninstall" on every update and the trip records are gone.
+[app.0]
+kind=apk
+path=app/drive.apk
+
+[app.1]
+kind=sh
+path=bin/open.sh
+uid=root
+
+[service.0]
+name=log
+kind=sh
+path=svc/log.sh
+uid=root
+mode=restart

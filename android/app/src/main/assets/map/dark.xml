@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rendertheme xmlns="http://mapsforge.org/renderTheme" version="5" map-background="#1a222b" map-background-outside="#1a222b">
+<rule e="way" k="natural" v="sea"><area fill="#14303f"/></rule>
+<rule e="way" k="natural" v="nosea"><area fill="#1a222b"/></rule>
+<rule e="way" k="landuse" v="residential|commercial|retail|industrial" zoom-min="10"><area fill="#202a34"/></rule>
+<rule e="way" k="natural|landuse" v="wood|forest" zoom-min="9"><area fill="#1c2b2a"/></rule>
+<rule e="way" k="leisure" v="park|golf_course|nature_reserve" zoom-min="12"><area fill="#1c2b2a"/></rule>
+<rule e="way" k="natural" v="water" zoom-min="9"><area fill="#14303f"/></rule>
+<rule e="way" k="waterway" v="riverbank|dock"><area fill="#14303f"/></rule>
+<rule e="way" k="landuse" v="reservoir|basin" zoom-min="11"><area fill="#14303f"/></rule>
+<rule e="way" k="waterway" v="river" zoom-min="9"><line stroke="#14303f" stroke-width="0.7"/></rule>
+<rule e="way" k="admin_level" v="2|4" zoom-max="11"><line stroke="#5b6773" stroke-width="0.25" stroke-dasharray="8,6"/></rule>
+<rule e="way" k="railway" v="rail|subway|light_rail" zoom-min="12"><line stroke="#3a4450" stroke-width="0.3"/></rule>
+<rule e="way" k="highway" v="residential|unclassified|living_street|road|service" zoom-min="15"><line stroke="#141b22" stroke-width="0.51" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="tertiary|tertiary_link" zoom-min="14"><line stroke="#141b22" stroke-width="0.65" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="secondary|secondary_link" zoom-min="13"><line stroke="#141b22" stroke-width="0.80" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="primary|primary_link" zoom-min="12"><line stroke="#141b22" stroke-width="1.01" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="trunk|trunk_link" zoom-min="11"><line stroke="#141b22" stroke-width="1.23" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="motorway|motorway_link" zoom-min="10"><line stroke="#141b22" stroke-width="1.45" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="residential|unclassified|living_street|road|service" zoom-min="14"><line stroke="#37424d" stroke-width="0.35" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="tertiary|tertiary_link" zoom-min="12"><line stroke="#37424d" stroke-width="0.45" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="secondary|secondary_link" zoom-min="10"><line stroke="#4a5561" stroke-width="0.55" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="primary|primary_link" zoom-min="9"><line stroke="#5a6673" stroke-width="0.7" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="trunk|trunk_link" zoom-min="7"><line stroke="#697583" stroke-width="0.85" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="motorway|motorway_link" zoom-min="5"><line stroke="#7d8996" stroke-width="1.0" stroke-linecap="round"/></rule>
+<rule e="way" k="highway" v="motorway|trunk" zoom-min="13"><pathText k="name" font-size="11" fill="#8b98a5" stroke="#1a222b" stroke-width="3.5" repeat-start="60" repeat-gap="900"/></rule>
+<rule e="way" k="highway" v="primary|secondary" zoom-min="14"><pathText k="name" font-size="10" fill="#8b98a5" stroke="#1a222b" stroke-width="3.5" repeat-start="60" repeat-gap="900"/></rule>
+<rule e="way" k="highway" v="tertiary" zoom-min="15"><pathText k="name" font-size="10" fill="#8b98a5" stroke="#1a222b" stroke-width="3.5" repeat-start="60" repeat-gap="900"/></rule>
+<rule e="way" k="waterway" v="river" zoom-min="13"><pathText k="name" font-size="10" fill="#8b98a5" stroke="#1a222b" stroke-width="3.5"/></rule>
+<rule e="node" k="place" v="city" zoom-max="13"><caption k="name" priority="30" font-size="15" font-style="bold" fill="#c3ced8" stroke="#1a222b" stroke-width="3.5"/></rule>
+<rule e="node" k="place" v="town" zoom-min="11" zoom-max="14"><caption k="name" priority="20" font-size="12" font-style="normal" fill="#c3ced8" stroke="#1a222b" stroke-width="3.5"/></rule>
+<rule e="node" k="place" v="suburb|borough|quarter" zoom-min="12" zoom-max="16"><caption k="name" priority="5" font-size="12" font-style="normal" fill="#8b98a5" stroke="#1a222b" stroke-width="3.5"/></rule>
+<rule e="node" k="place" v="village|neighbourhood|hamlet" zoom-min="13"><caption k="name" priority="5" font-size="11" font-style="normal" fill="#8b98a5" stroke="#1a222b" stroke-width="3.5"/></rule>
+</rendertheme>
