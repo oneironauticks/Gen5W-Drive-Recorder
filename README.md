@@ -51,7 +51,7 @@ The app has day and night screens and works in English and Korean. When you open
 The app hasn't been tested on any other chip or firmware. New ones are added here once they are confirmed. You can find your firmware version in the car under General Settings > SW Info. NEMESIS supports only head units with `S5W_M` in the version, so `S5W_L` won't work.
 
 ## Installation
-1. Download these two files from the release.
+1. Download these two files from the [latest release](../../releases/latest).
    - `NEMESIS.data`
    - `com.oneironauticks.driverecorder.zip`
 2. Copy both files to the top level of the USB drive. **Don't unzip the zip file.**

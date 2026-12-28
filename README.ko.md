@@ -51,7 +51,7 @@ Gen5W Drive Recorder는 전기차 주행 기록 앱입니다. 현대·기아 gen
 다른 칩이나 펌웨어에서는 아직 시험해 보지 못했습니다. 새로 확인되면 이 표에 추가합니다. 펌웨어 버전은 차의 일반 설정에 있는 SW 정보에서 볼 수 있습니다. NEMESIS는 버전에 `S5W_M`이 들어 있는 헤드유닛만 지원하므로 `S5W_L`에서는 쓸 수 없습니다.
 
 ## 설치
-1. 릴리즈에서 두 파일을 받습니다.
+1. [최신 릴리즈](../../releases/latest)에서 두 파일을 받습니다.
    - `NEMESIS.data`
    - `com.oneironauticks.driverecorder.zip`
 2. 두 파일을 USB 맨 위에 복사합니다. **zip은 풀지 않습니다.**
