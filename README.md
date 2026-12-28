@@ -51,13 +51,14 @@ The app has day and night screens and works in English and Korean. When you open
 The app hasn't been tested on any other chip or firmware. New ones are added here once they are confirmed. You can find your firmware version in the car under General Settings > SW Info. NEMESIS supports only head units with `S5W_M` in the version, so `S5W_L` won't work.
 
 ## Installation
-1. Download these two files from the [latest release](../../releases/latest).
+1. Download these files from the [latest release](../../releases/latest).
    - `NEMESIS.data`
    - `com.oneironauticks.driverecorder.zip`
-2. Copy both files to the top level of the USB drive. **Don't unzip the zip file.**
+   - `south-korea.map`, only if you want the map of South Korea
+2. Copy the files to the top level of the USB drive. **Don't unzip the zip file.**
 3. Plug the USB drive into the car and install with NEMESIS. In the app list, it is called "Gen5W Drive Recorder".
 
-After that, you can download maps in the app over Wi-Fi. If you would rather install them from USB, copy the map files (for example `south-korea.map`) next to the two files. The [Maps](../../wiki/Maps) page explains how to get map files and how much fits in the car.
+You can also download maps in the app over Wi-Fi. To install the map of another place from USB, copy its map file next to the other files. The [Maps](../../wiki/Maps) page explains how to get map files and how much fits in the car.
 
 Updating keeps your recordings and maps. **Uninstalling the app also deletes your recordings and the maps stored in it.**
 

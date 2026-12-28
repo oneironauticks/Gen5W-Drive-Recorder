@@ -18,7 +18,7 @@ The first map downloads by itself if only one map covers your location and the W
 The app only offers the map for where you are now. To add another place ahead of time, use USB.
 
 ## Install from USB
-To get a map file, click its size in the [map list](Map-list). The map of South Korea is also in the [Maps release](../releases/tag/maps).
+To get a map file, click its size in the [map list](Map-list). The map of South Korea is also in the [latest release](../releases/latest).
 
 Put the map files at the top level of the USB drive, next to `NEMESIS.data` and the zip file, and install as usual. The maps are installed along with the app.
 

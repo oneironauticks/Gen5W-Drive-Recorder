@@ -47,4 +47,6 @@ Two more checks compare the app with files that not every computer has. If the f
 - NEMESIS has to accept the package description. See [Packaging for NEMESIS](Packaging-for-NEMESIS).
 
 ## Publish a release on GitHub
-Build without maps and upload the two files separately, just as they are. People who download them copy both to the top level of the USB drive without unzipping anything. The file names must not change. A file called `NEMESIS (1).data`, for example, won't install.
+Upload the files from the build separately, just as they are. People who download them copy them to the top level of the USB drive without unzipping anything. The file names must not change. A file called `NEMESIS (1).data`, for example, won't install.
+
+If you include map files, credit [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) in the release description and link to the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
