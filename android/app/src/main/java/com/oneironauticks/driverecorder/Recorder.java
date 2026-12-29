@@ -126,7 +126,7 @@ public final class Recorder implements LocationListener {
         prefs = c.getSharedPreferences("web", Context.MODE_PRIVATE);
         vehicle = new Vehicle(c);
         tunnel.load(prefs.getString("speed", ""));
-        tunnel.road = new Road(new RoadMap() { @Override File at(double lat, double lon) { return MapTiles.get((Application) app).fileAt(lat, lon); } });
+        tunnel.road = new Road(new RoadMap() { @Override List<File> at(double lat, double lon) { return MapTiles.get((Application) app).near(lat, lon); } });
     }
 
     public void setListener(Listener l) { listener = l; }

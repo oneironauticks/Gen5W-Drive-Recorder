@@ -43,7 +43,9 @@ final class Region {
         return in;
     }
     /** Whether it is inside the rectangle covered by the map file. */
-    boolean box(double lat, double lon) { return lat * 1e6 >= s && lat * 1e6 <= n && lon * 1e6 >= w && lon * 1e6 <= e; }
+    boolean box(double lat, double lon) { return box(lat, lon, 0); }
+    /** The same, or at most this far outside (degrees). */
+    boolean box(double lat, double lon, double more) { return (lat + more) * 1e6 >= s && (lat - more) * 1e6 <= n && (lon + more) * 1e6 >= w && (lon - more) * 1e6 <= e; }
 
     private static List<Region> all;
     static synchronized List<Region> all(Context c) {

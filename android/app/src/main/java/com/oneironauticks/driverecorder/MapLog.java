@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * Record of map versions: when, which version, and where it came from. A text file that only grows (maps/versions.txt).
- * One line = country, version (when the map was made, ms), size, when it was installed (ms), source (wifi, usb). The version is read from the header of the map file, so swapping the file does not fool it.
+ * One line = country, version (when the map was made, ms), size, when it was installed (ms), source (wifi, usb). Version and size 0 = it was deleted then. The version is read from the header of the map file, so swapping the file does not fool it.
  */
 final class MapLog {
     static final class Entry {
@@ -32,8 +32,8 @@ final class MapLog {
         } catch (IOException e) { throw new RuntimeException(e); }
     }
 
-    /** Versions installed for this country, oldest first. */
-    List<Entry> of(String id) { List<Entry> l = new ArrayList<>(); for (Entry e : all) if (e.id.equals(id)) l.add(e); return l; }
+    /** Versions installed for this country since it was last deleted, oldest first. */
+    List<Entry> of(String id) { List<Entry> l = new ArrayList<>(); for (Entry e : all) if (e.id.equals(id)) { if (e.size == 0) l.clear(); else l.add(e); } return l; }
 
     /** Writes one line if the version here differs from the last record. */
     void note(String id, long date, long size, long at, String from) throws IOException {

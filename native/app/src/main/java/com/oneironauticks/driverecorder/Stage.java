@@ -26,6 +26,7 @@ import org.oscim.android.MapView;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** The window: the VTM map at the bottom, panels and screens above it (one Card for each Hud). Brings the signals of the recorder (Recorder) and the map downloads (MapUpdate) to the main thread and gives them to Deck. */
@@ -59,6 +60,7 @@ public abstract class Stage extends Activity implements Recorder.Listener, Deck.
                 Steps.at("first map tile"); calm = Process.THREAD_PRIORITY_BACKGROUND; Process.setThreadPriority(worker.getThreadId(), calm);
                 ui.post(new Runnable() { @Override public void run() { deck.fresh(); ready.run(); } });
             }
+            @Override public void opened() { if (maps != null) maps.ask("mapLook", ""); }       // a deleted map has given its space back only now
         });
         sender = new Sender(this, ui, new Runnable() { @Override public void run() { deck.leave(); } }, new Runnable() { @Override public void run() { deck.share.taken(); } });
         deck = new Deck(ground, this, s, saved("zoom", 17, Ground.MIN, Ground.MAX), saved("view", Ground.DEEP, 0, 2), prefs.getString("fold", ""), recorder.auto(), saved("trend", Slots.WEEK, 0, 2));
@@ -115,10 +117,11 @@ public abstract class Stage extends Activity implements Recorder.Listener, Deck.
         } });
     }
 
-    /** Finds the map file for this place and gives it to the map. Not called on the screen thread. The recorder thread and the map thread both call it, so one at a time: an answer found earlier must not arrive later */
+    /** Finds the map files and gives them to the map. Not called on the screen thread. The recorder thread and the map thread both call it, so one at a time: an answer found earlier must not arrive later */
     private synchronized void find(double[] at) {
-        final File f = MapTiles.get(getApplication()).fileAt(at[0], at[1]); final long made = f == null ? 0 : f.lastModified();
-        ui.post(new Runnable() { @Override public void run() { deck.map(f, made); } });
+        MapTiles t = MapTiles.get(getApplication()); final List<File> all = t.maps(); final boolean here = t.covers(at[0], at[1]);
+        StringBuilder b = new StringBuilder(); for (File f : all) b.append(f).append(' ').append(f.lastModified()).append('\n');
+        final String made = b.toString(); ui.post(new Runnable() { @Override public void run() { deck.map(all, made, here); } });
     }
 
     // ---- from the map downloads ----

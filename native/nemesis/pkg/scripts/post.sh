@@ -6,9 +6,9 @@
 APP=@APP_ID@
 LOG=/data/nemesis/logs/$APP; mkdir -p $LOG; exec >>$LOG/install.log 2>&1
 echo "== install"
-# Two folders for maps, as in MapFiles.java: the large partition first, the app folder if that one cannot be used or is full.
+# Two folders for maps, as in MapFiles.java: a map goes to the one with more room left. Both partitions are 1 GiB, and other software uses them too.
 HOME_=/data/data/$APP/files/maps; KEEP_HOME=100          # MB left free there
-BIG=/oem_data/$APP; KEEP_BIG=500
+BIG=/oem_data/$APP; KEEP_BIG=200
 UID_=
 while read p u rest; do [ "$p" = "$APP" ] && UID_=$u; done < /data/system/packages.list
 
@@ -30,9 +30,9 @@ place() {                        # place <file on the stick> <name>
 	set -- "$2" $(ls -l "$from")        # <name> <perm> <user> <group> <size> ...
 	mb=${5%??????}                      # cut, not divided: a big map does not fit this shell's 32-bit numbers
 	rm -f "${HOME_:?}/${1:?}.usb" "${BIG:?}/${1:?}.usb"          # left behind by a copy that was cut off
-	if [ -n "$BIG_OK" ] && [ $(free_mb /oem_data) -ge $(( ${mb:-0} + KEEP_BIG )) ]; then DIR=$BIG
-	elif [ $(free_mb /data) -ge $(( ${mb:-0} + KEEP_HOME )) ]; then DIR=$HOME_
-	else echo "$1: not enough space"; return; fi
+	DIR=$HOME_; room=$(( $(free_mb /data) - KEEP_HOME ))
+	if [ -n "$BIG_OK" ]; then other=$(( $(free_mb /oem_data) - KEEP_BIG )); [ $other -gt $room ] && { DIR=$BIG; room=$other; }; fi
+	[ $room -ge ${mb:-0} ] || { echo "$1: not enough space"; return; }
 	to="${DIR:?}/${1:?}"; tmp="$to.usb"
 	cp "$from" "$tmp"
 	a=$(md5 "$from"); b=$(md5 "$tmp")

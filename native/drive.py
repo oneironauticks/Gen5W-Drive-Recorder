@@ -90,7 +90,7 @@ def says(b): return struct.unpack('>q', b[28:36])[0]                     # the s
 def whole(f): return f.is_file() and is_map(head(f)) and says(head(f)) == f.stat().st_size
 def held(): return [f for f in sorted(MAPS.glob('*.map')) if whole(f)]
 def file(r): return MAPS / (r['id'] + '.map')
-ROOM = 2000                                                              # MB, an estimate. Maps go to /oem_data (3 GiB). The app and the installer leave 500 MB of it free, and NEMESIS and the stock software use some
+ROOM, ONE = 1000, 700                                                    # MB, estimates: all maps together, and a single one. Maps go to /data and /oem_data (1 GiB each, about 840 and 530 MB free). The app and the installer leave 100 and 200 MB of that free, and a map has to fit in one of them
 def label(r): return f"{r['name']}({r['id']})"
 def made(f): return time.strftime('%Y-%m-%d', time.gmtime(struct.unpack('>q', head(f)[36:44])[0] / 1000))
 
@@ -113,14 +113,14 @@ def show(xs, number=False):
     for n, x in enumerate(xs, 1):
         at = f'{n:>4})' if number else ''
         if isinstance(x, str): print(f"{at}  {('  ' if x.rpartition('/')[0] in xs else '') + called(x):<26}{gap}{about_area(x)}")
-        else: print(f"{at}{'*' if x['id'] in mine else ' '} {x['id']:<26}{x['mb']:>6} MB{'!' if x['mb'] > ROOM else ' '} {x['name']} / {x['en']}")
+        else: print(f"{at}{'*' if x['id'] in mine else ' '} {x['id']:<26}{x['mb']:>6} MB{'!' if x['mb'] > ONE else ' '} {x['name']} / {x['en']}")
 def note(xs):
-    if any(isinstance(x, dict) and x['mb'] > ROOM for x in xs): print(f'! 는 한 장이 {ROOM} MB를 넘어 차에 안 들어갈 수 있는 지도')
+    if any(isinstance(x, dict) and x['mb'] > ONE for x in xs): print(f'! 는 한 장이 {ONE} MB를 넘어 차에 안 들어갈 수 있는 지도')
 
 def usage():
     """--help: the commands and the list of areas."""
     print(HELP); print(f'지역. 그 안으로 들어가 나라나 주를 하나씩 고른다. 맨 앞의 영어 이름을 적는다: get europe, get us'); show(list(AREAS))
-    print(f'모두 {len(regions())}장이고, 나라나 주의 이름을 바로 적어도 된다: get south-korea, get switzerland, get california\n차에 들어가는 지도는 합쳐 {ROOM} MB쯤이다. 달릴 곳의 지도만 고른다.')
+    print(f'모두 {len(regions())}장이고, 나라나 주의 이름을 바로 적어도 된다: get south-korea, get switzerland, get california\n차에 들어가는 지도는 합쳐 {ROOM} MB쯤, 한 장은 {ONE} MB쯤까지다. 달릴 곳의 지도만 고른다.')
 
 def maps(*words):
     word = ' '.join(words); a = where(word); xs = below(a) if a else find(word, regions())
@@ -135,7 +135,7 @@ def choose(xs, got=None, top=True):
         if fresh: show(xs, True); note(xs)
         if got:
             mb = sum(r['mb'] for r in got.values()); print(f"고른 지도 {len(got)}장, {mb} MB: {', '.join(map(label, got.values()))}")
-            if mb > ROOM: print(f'  차에는 {ROOM} MB쯤 들어간다. 뺄 지도를 다시 적으면 빠진다')
+            if mb > ROOM or big(got.values()): print(f'  차에는 합쳐 {ROOM} MB쯤, 한 장은 {ONE} MB쯤까지 들어간다. 뺄 지도를 다시 적으면 빠진다')
         fresh = False; said = answer('번호나 영어 이름(여럿이면 1 3처럼). ' + ('뒤로는 Enter: ' if not top else '다 골랐으면 Enter: ' if got else '그만두기는 Ctrl+C: '))
         if not said and (got or not top): return list(got.values())
         if not said or re.fullmatch(r'[\d\s,]+', said): took = [xs[n - 1] for n in numbers(said, len(xs))]
@@ -158,9 +158,10 @@ def pick(words):
     for x in map(one, words): got.update({x['id']: x}) if isinstance(x, dict) else enter(x, got)
     return list(got.values())
 
+def big(rs): return [r for r in rs if r['mb'] > ONE]
 def heavy(rs):
     mb = sum(r['mb'] for r in rs)
-    if mb > ROOM: print(f'고른 지도가 합쳐 {mb} MB다. 차에는 {ROOM} MB쯤 들어가고, 설치할 때 자리가 모자란 지도는 건너뛴다')
+    if mb > ROOM or big(rs): print(f'고른 지도가 합쳐 {mb} MB다. 차에는 합쳐 {ROOM} MB쯤, 한 장은 {ONE} MB쯤까지 들어가고, 설치할 때 자리가 모자란 지도는 건너뛴다')
 
 def room(rs):
     """Before downloading several, tell the total and check that it fits on this computer."""
@@ -219,7 +220,7 @@ def choose_kind():
         n = numbers(answer('번호: '), 2)
         if len(n) == 1: return n[0] == 2
 
-def choose_regions(got=None): print(f'차에 들어가는 지도는 합쳐 {ROOM} MB쯤이다. 지역으로 들어가 달릴 곳의 지도만 담는다'); return choose(list(AREAS), got)
+def choose_regions(got=None): print(f'차에 들어가는 지도는 합쳐 {ROOM} MB쯤, 한 장은 {ONE} MB쯤까지다. 지역으로 들어가 달릴 곳의 지도만 담는다'); return choose(list(AREAS), got)
 
 def choose_maps():
     mine = {f.stem: f for f in held()}; mine = [(r, mine[r['id']]) for r in find('', regions()) if r['id'] in mine]

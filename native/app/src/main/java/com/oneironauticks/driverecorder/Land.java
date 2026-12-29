@@ -12,7 +12,9 @@ import org.oscim.tiling.QueryResult;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The thread that loads map tiles. Only sea and land are handled differently from VTM.
@@ -20,15 +22,20 @@ import java.util.List;
  * VTM fills shapes of the same color together and leaves overlaps empty, so strips in the color of the sea appear there. Therefore
  * 1. If land covers the whole tile, both are dropped: the background is the color of land. Inland this also saves filling the screen twice.
  * 2. At the coast, pieces of land that overlap go to different levels. The levels are places kept free in the theme (spare).
+ * 3. If two maps have the same shape (their edges overlap a little at a border), it is kept once: the shape would leave itself empty in the same way.
+ * A tile that no map covers counts as done and blank. VTM would ask for it again with every movement of the map.
  * Stopping differs as well (interrupt).
  */
 class Land extends VectorTileLoader {
     private static final Tag SEA = new Tag("natural", "sea"), LAND = new Tag("natural", "nosea");
     static final int SPARE = 6;
     private final List<MapElement> seas = new ArrayList<>(), lands = new ArrayList<>();
+    private final Set<Long> have = new HashSet<>();             // shapes of this tile so far, while there are several maps
     private int step;
 
     Land(VectorTileLayer layer) { super(layer); }
+    /** whether there are several maps */
+    boolean several() { return false; }
 
     private boolean busy;
     /**
@@ -38,6 +45,7 @@ class Land extends VectorTileLoader {
     @Override public synchronized void interrupt() { if (!busy) super.interrupt(); }
     @Override public boolean loadTile(MapTile t) {
         synchronized (this) { busy = true; interrupted(); }                // also clears one that came in just before the read
+        have.clear();
         try { return super.loadTile(t); } finally { synchronized (this) { busy = false; } }
     }
 
@@ -51,8 +59,15 @@ class Land extends VectorTileLoader {
     }
 
     @Override public void process(MapElement e) {
+        if (e.isPoly() && several() && !have.add(print(e))) return;
         boolean land = e.isPoly() && e.tags.contains(LAND);
         if (land || e.isPoly() && e.tags.contains(SEA)) (land ? lands : seas).add(copy(e, land ? LAND : SEA)); else super.process(e);
+    }
+    private static long print(MapElement e) {
+        long h = e.layer; for (int i = 0; i < e.pointNextPos; i++) h = h * 1000003 + Float.floatToRawIntBits(e.points[i]);
+        for (int i = 0; i < e.index.length && e.index[i] >= 0; i++) h = h * 1000003 + e.index[i];
+        for (int i = 0; i < e.tags.size(); i++) { Tag t = e.tags.get(i); h = h * 1000003 + t.key.hashCode(); h = h * 1000003 + t.value.hashCode(); }
+        return h;
     }
     /** the reader reuses a single shape */
     private static MapElement copy(MapElement e, Tag tag) {
@@ -64,6 +79,7 @@ class Land extends VectorTileLoader {
     }
 
     @Override public void completed(QueryResult r) {
+        if (r == null) r = QueryResult.SUCCESS;                // no map covers this tile
         if (r == QueryResult.SUCCESS && !covered(lands, Tile.SIZE)) {
             for (MapElement e : seas) super.process(e);
             int[] steps = apart(lands, SPARE);

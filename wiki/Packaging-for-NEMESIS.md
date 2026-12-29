@@ -46,7 +46,7 @@ These rules apply to `native/nemesis/pkg/NEMESIS.data`:
 - Start with `#!/system/bin/sh` and use only commands from the car's toolbox.
 - Don't change `/system`, and don't use `remount`.
 - `preun.sh` runs both when the package is updated and when it is removed. Let it uninstall the app only if you are sure the package is being removed.
-- Maps are kept in `/oem_data/<app ID>` or, if there is no room, in the app folder. `post.sh` and `MapFiles.java` both decide this, so if you change the folder or the space left free, change it in both. Android doesn't delete `/oem_data/<app ID>` with the app, so `preun.sh` does.
+- Maps are kept in `/oem_data/<app ID>` and in the app folder on `/data`. A new map goes to the one with more room left. `post.sh` and `MapFiles.java` both decide this, so if you change the folder or the space left free, change it in both. Android doesn't delete `/oem_data/<app ID>` with the app, so `preun.sh` does.
 
 ## How 1.18.0 installs
 - It looks only at the USB drive at `/storage/usb0`. It copies the zip into the car and installs it from there.

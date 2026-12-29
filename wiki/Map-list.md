@@ -4,7 +4,7 @@ These are the 401 maps the app can use. Click the size of a map to download it f
 
 Use the name in the second column in commands and as the file name on a USB drive, for example `./drive.py get norway` or `norway.map`. The [Maps](Maps) page explains the other ways to get maps and how to install them.
 
-A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes change a little with every update.
+A size in **bold** is over 700 MB, so that map may not fit in the car. Sizes change a little with every update.
 
 ## Regions
 | Region | Name to type | What is in it |
@@ -135,7 +135,7 @@ A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes chang
 ## Indonesia
 | Map | Name to type | Download |
 |---|---|---:|
-| Java | `java` | [922 MB](https://download.mapsforge.org/maps/v5/asia/indonesia/java.map) |
+| Java | `java` | [**922 MB**](https://download.mapsforge.org/maps/v5/asia/indonesia/java.map) |
 | Kalimantan | `kalimantan` | [168 MB](https://download.mapsforge.org/maps/v5/asia/indonesia/kalimantan.map) |
 | Maluku | `maluku` | [53 MB](https://download.mapsforge.org/maps/v5/asia/indonesia/maluku.map) |
 | Nusa Tenggara | `nusa-tenggara` | [184 MB](https://download.mapsforge.org/maps/v5/asia/indonesia/nusa-tenggara.map) |
@@ -149,7 +149,7 @@ A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes chang
 | American Oceania | `american-oceania-1` | [11 MB](https://download.mapsforge.org/maps/v5/australia-oceania/american-oceania-1.map) |
 | American Oceania | `american-oceania-2` | [52 MB](https://download.mapsforge.org/maps/v5/australia-oceania/american-oceania-2.map) |
 | American Oceania | `american-oceania-3` | [28 MB](https://download.mapsforge.org/maps/v5/australia-oceania/american-oceania-3.map) |
-| Australia | `australia` | [1.7 GB](https://download.mapsforge.org/maps/v5/australia-oceania/australia.map) |
+| Australia | `australia` | [**1.7 GB**](https://download.mapsforge.org/maps/v5/australia-oceania/australia.map) |
 | Cook Islands | `cook-islands` | [34 MB](https://download.mapsforge.org/maps/v5/australia-oceania/cook-islands.map) |
 | Fiji | `fiji-1` | [6 MB](https://download.mapsforge.org/maps/v5/australia-oceania/fiji-1.map) |
 | Fiji | `fiji-2` | [29 MB](https://download.mapsforge.org/maps/v5/australia-oceania/fiji-2.map) |
@@ -193,7 +193,7 @@ A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes chang
 | Denmark | `denmark` | [340 MB](https://download.mapsforge.org/maps/v5/europe/denmark.map) |
 | Estonia | `estonia` | [112 MB](https://download.mapsforge.org/maps/v5/europe/estonia.map) |
 | Faroe Islands | `faroe-islands` | [9 MB](https://download.mapsforge.org/maps/v5/europe/faroe-islands.map) |
-| Finland | `finland` | [755 MB](https://download.mapsforge.org/maps/v5/europe/finland.map) |
+| Finland | `finland` | [**755 MB**](https://download.mapsforge.org/maps/v5/europe/finland.map) |
 | France | `france` | see [France](#france) |
 | Georgia | `georgia` | [93 MB](https://download.mapsforge.org/maps/v5/europe/georgia.map) |
 | Germany | `germany` | see [Germany](#germany) |
@@ -215,18 +215,18 @@ A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes chang
 | Monaco | `monaco` | [1 MB](https://download.mapsforge.org/maps/v5/europe/monaco.map) |
 | Montenegro | `montenegro` | [29 MB](https://download.mapsforge.org/maps/v5/europe/montenegro.map) |
 | Netherlands | `netherlands` | see [Netherlands](#netherlands) |
-| Norway | `norway` | [1.8 GB](https://download.mapsforge.org/maps/v5/europe/norway.map) |
-| Poland | `poland` | [1.6 GB](https://download.mapsforge.org/maps/v5/europe/poland.map) |
+| Norway | `norway` | [**1.8 GB**](https://download.mapsforge.org/maps/v5/europe/norway.map) |
+| Poland | `poland` | [**1.6 GB**](https://download.mapsforge.org/maps/v5/europe/poland.map) |
 | Portugal | `portugal` | [383 MB](https://download.mapsforge.org/maps/v5/europe/portugal.map) |
 | Romania | `romania` | [301 MB](https://download.mapsforge.org/maps/v5/europe/romania.map) |
 | Serbia | `serbia` | [203 MB](https://download.mapsforge.org/maps/v5/europe/serbia.map) |
 | Slovakia | `slovakia` | [237 MB](https://download.mapsforge.org/maps/v5/europe/slovakia.map) |
 | Slovenia | `slovenia` | [240 MB](https://download.mapsforge.org/maps/v5/europe/slovenia.map) |
 | Spain | `spain` | see [Spain](#spain) |
-| Sweden | `sweden` | [830 MB](https://download.mapsforge.org/maps/v5/europe/sweden.map) |
+| Sweden | `sweden` | [**830 MB**](https://download.mapsforge.org/maps/v5/europe/sweden.map) |
 | Switzerland | `switzerland` | [334 MB](https://download.mapsforge.org/maps/v5/europe/switzerland.map) |
 | Türkiye | `turkey` | [614 MB](https://download.mapsforge.org/maps/v5/europe/turkey.map) |
-| Ukraine | `ukraine` | [874 MB](https://download.mapsforge.org/maps/v5/europe/ukraine.map) |
+| Ukraine | `ukraine` | [**874 MB**](https://download.mapsforge.org/maps/v5/europe/ukraine.map) |
 | United Kingdom | `united-kingdom` | see [United Kingdom](#united-kingdom) |
 
 ## Germany
@@ -330,30 +330,30 @@ A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes chang
 ## United Kingdom
 | Map | Name to type | Download |
 |---|---|---:|
-| England (London) | `england` | [1.2 GB](https://download.mapsforge.org/maps/v5/europe/united-kingdom/england.map) |
+| England (London) | `england` | [**1.2 GB**](https://download.mapsforge.org/maps/v5/europe/united-kingdom/england.map) |
 | Scotland | `scotland` | [289 MB](https://download.mapsforge.org/maps/v5/europe/united-kingdom/scotland.map) |
 | Wales | `wales` | [117 MB](https://download.mapsforge.org/maps/v5/europe/united-kingdom/wales.map) |
 
 ## Russia
 | Map | Name to type | Download |
 |---|---|---:|
-| Central Russia | `central-fed-district` | [829 MB](https://download.mapsforge.org/maps/v5/russia/central-fed-district.map) |
+| Central Russia | `central-fed-district` | [**829 MB**](https://download.mapsforge.org/maps/v5/russia/central-fed-district.map) |
 | Crimea | `crimean-fed-district` | [36 MB](https://download.mapsforge.org/maps/v5/russia/crimean-fed-district.map) |
-| Far East | `far-eastern-fed-district-2` | [1.6 GB](https://download.mapsforge.org/maps/v5/russia/far-eastern-fed-district-2.map) |
+| Far East | `far-eastern-fed-district-2` | [**1.6 GB**](https://download.mapsforge.org/maps/v5/russia/far-eastern-fed-district-2.map) |
 | Kaliningrad | `kaliningrad` | [29 MB](https://download.mapsforge.org/maps/v5/russia/kaliningrad.map) |
 | North Caucasus | `north-caucasus-fed-district` | [147 MB](https://download.mapsforge.org/maps/v5/russia/north-caucasus-fed-district.map) |
-| Northwestern Russia | `northwestern-fed-district` | [1.4 GB](https://download.mapsforge.org/maps/v5/russia/northwestern-fed-district.map) |
-| Siberia | `siberian-fed-district` | [1.8 GB](https://download.mapsforge.org/maps/v5/russia/siberian-fed-district.map) |
+| Northwestern Russia | `northwestern-fed-district` | [**1.4 GB**](https://download.mapsforge.org/maps/v5/russia/northwestern-fed-district.map) |
+| Siberia | `siberian-fed-district` | [**1.8 GB**](https://download.mapsforge.org/maps/v5/russia/siberian-fed-district.map) |
 | Southern Russia | `south-fed-district` | [332 MB](https://download.mapsforge.org/maps/v5/russia/south-fed-district.map) |
 | Ural | `ural-fed-district` | [664 MB](https://download.mapsforge.org/maps/v5/russia/ural-fed-district.map) |
-| Volga | `volga-fed-district` | [843 MB](https://download.mapsforge.org/maps/v5/russia/volga-fed-district.map) |
+| Volga | `volga-fed-district` | [**843 MB**](https://download.mapsforge.org/maps/v5/russia/volga-fed-district.map) |
 
 ## North America
 | Map | Name to type | Download |
 |---|---|---:|
 | Canada | `canada` | see [Canada](#canada) |
-| Greenland | `greenland` | [1.6 GB](https://download.mapsforge.org/maps/v5/north-america/greenland.map) |
-| Mexico | `mexico` | [719 MB](https://download.mapsforge.org/maps/v5/north-america/mexico.map) |
+| Greenland | `greenland` | [**1.6 GB**](https://download.mapsforge.org/maps/v5/north-america/greenland.map) |
+| Mexico | `mexico` | [**719 MB**](https://download.mapsforge.org/maps/v5/north-america/mexico.map) |
 | United States | `us` | see [United States](#united-states) |
 
 ## United States
@@ -363,7 +363,7 @@ A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes chang
 | Alaska | `alaska-1` | [619 MB](https://download.mapsforge.org/maps/v5/north-america/us/alaska-1.map) |
 | Arizona | `arizona` | [253 MB](https://download.mapsforge.org/maps/v5/north-america/us/arizona.map) |
 | Arkansas | `arkansas` | [81 MB](https://download.mapsforge.org/maps/v5/north-america/us/arkansas.map) |
-| California | `california` | [897 MB](https://download.mapsforge.org/maps/v5/north-america/us/california.map) |
+| California | `california` | [**897 MB**](https://download.mapsforge.org/maps/v5/north-america/us/california.map) |
 | Colorado | `colorado` | [274 MB](https://download.mapsforge.org/maps/v5/north-america/us/colorado.map) |
 | Connecticut | `connecticut` | [140 MB](https://download.mapsforge.org/maps/v5/north-america/us/connecticut.map) |
 | Delaware | `delaware` | [18 MB](https://download.mapsforge.org/maps/v5/north-america/us/delaware.map) |
@@ -417,16 +417,16 @@ A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes chang
 | Map | Name to type | Download |
 |---|---|---:|
 | Alberta | `alberta` | [329 MB](https://download.mapsforge.org/maps/v5/north-america/canada/alberta.map) |
-| British Columbia | `british-columbia` | [805 MB](https://download.mapsforge.org/maps/v5/north-america/canada/british-columbia.map) |
+| British Columbia | `british-columbia` | [**805 MB**](https://download.mapsforge.org/maps/v5/north-america/canada/british-columbia.map) |
 | Manitoba | `manitoba` | [235 MB](https://download.mapsforge.org/maps/v5/north-america/canada/manitoba.map) |
 | New Brunswick | `new-brunswick` | [62 MB](https://download.mapsforge.org/maps/v5/north-america/canada/new-brunswick.map) |
 | Newfoundland and Labrador | `newfoundland-and-labrador` | [347 MB](https://download.mapsforge.org/maps/v5/north-america/canada/newfoundland-and-labrador.map) |
-| Northwest Territories | `northwest-territories` | [771 MB](https://download.mapsforge.org/maps/v5/north-america/canada/northwest-territories.map) |
+| Northwest Territories | `northwest-territories` | [**771 MB**](https://download.mapsforge.org/maps/v5/north-america/canada/northwest-territories.map) |
 | Nova Scotia | `nova-scotia` | [85 MB](https://download.mapsforge.org/maps/v5/north-america/canada/nova-scotia.map) |
 | Nunavut | `nunavut` | [**2.1 GB**](https://download.mapsforge.org/maps/v5/north-america/canada/nunavut.map) |
-| Ontario | `ontario` | [731 MB](https://download.mapsforge.org/maps/v5/north-america/canada/ontario.map) |
+| Ontario | `ontario` | [**731 MB**](https://download.mapsforge.org/maps/v5/north-america/canada/ontario.map) |
 | Prince Edward Island | `prince-edward-island` | [11 MB](https://download.mapsforge.org/maps/v5/north-america/canada/prince-edward-island.map) |
-| Quebec | `quebec` | [1.0 GB](https://download.mapsforge.org/maps/v5/north-america/canada/quebec.map) |
+| Quebec | `quebec` | [**1.0 GB**](https://download.mapsforge.org/maps/v5/north-america/canada/quebec.map) |
 | Saskatchewan | `saskatchewan` | [142 MB](https://download.mapsforge.org/maps/v5/north-america/canada/saskatchewan.map) |
 | Yukon | `yukon` | [146 MB](https://download.mapsforge.org/maps/v5/north-america/canada/yukon.map) |
 
@@ -467,7 +467,7 @@ A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes chang
 | Central-West Brazil | `centro-oeste` | [245 MB](https://download.mapsforge.org/maps/v5/south-america/brazil/centro-oeste.map) |
 | Northeast Brazil | `nordeste` | [463 MB](https://download.mapsforge.org/maps/v5/south-america/brazil/nordeste.map) |
 | Northern Brazil | `norte` | [298 MB](https://download.mapsforge.org/maps/v5/south-america/brazil/norte.map) |
-| Southeast Brazil | `sudeste` | [806 MB](https://download.mapsforge.org/maps/v5/south-america/brazil/sudeste.map) |
+| Southeast Brazil | `sudeste` | [**806 MB**](https://download.mapsforge.org/maps/v5/south-america/brazil/sudeste.map) |
 | Southern Brazil | `sul` | [406 MB](https://download.mapsforge.org/maps/v5/south-america/brazil/sul.map) |
 
 ## Africa
@@ -510,7 +510,7 @@ A size in **bold** is over 2 GB, so that map may not fit in the car. Sizes chang
 | Mozambique | `mozambique` | [280 MB](https://download.mapsforge.org/maps/v5/africa/mozambique.map) |
 | Namibia | `namibia` | [89 MB](https://download.mapsforge.org/maps/v5/africa/namibia.map) |
 | Niger | `niger` | [119 MB](https://download.mapsforge.org/maps/v5/africa/niger.map) |
-| Nigeria | `nigeria` | [764 MB](https://download.mapsforge.org/maps/v5/africa/nigeria.map) |
+| Nigeria | `nigeria` | [**764 MB**](https://download.mapsforge.org/maps/v5/africa/nigeria.map) |
 | Rwanda | `rwanda` | [66 MB](https://download.mapsforge.org/maps/v5/africa/rwanda.map) |
 | Saint Helena | `saint-helena-ascension-and-tristan-da-cunha` | [68 MB](https://download.mapsforge.org/maps/v5/africa/saint-helena-ascension-and-tristan-da-cunha.map) |
 | São Tomé and Príncipe | `sao-tome-and-principe` | [3 MB](https://download.mapsforge.org/maps/v5/africa/sao-tome-and-principe.map) |

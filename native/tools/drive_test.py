@@ -68,7 +68,7 @@ class Test(unittest.TestCase):
         for a in top:                                                                                                  # there is no way to take a whole area
             with s.assertRaises(StopIteration): go(top, drive.called(a), '0', '', '0', a, '', '')
         with unittest.mock.patch.object(drive, 'answer', lambda q, t=iter(['nunavut', 'nunavut', 'nunavut', '']): next(t)), contextlib.redirect_stdout(io.StringIO()) as o: drive.choose(drive.below('north-america/canada'))
-        s.assertEqual(o.getvalue().count('차에는 2000 MB쯤 들어간다'), 2); s.assertRegex(o.getvalue(), r'nunavut +2146 MB! '); s.assertIn('! 는 한 장이', o.getvalue())      # says so while choosing if it is too large
+        s.assertEqual(o.getvalue().count('차에는 합쳐 1000 MB쯤, 한 장은 700 MB쯤까지 들어간다'), 2); s.assertRegex(o.getvalue(), r'nunavut +2146 MB! '); s.assertIn('! 는 한 장이', o.getvalue())      # says so while choosing if it is too large
     def get(s, *words, typed):
         with unittest.mock.patch.object(drive, 'answer', lambda q, t=iter(typed): next(t)): return s.run_('get', *words)
     def test_get_region(s):

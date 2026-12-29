@@ -30,7 +30,7 @@ See how your efficiency over the last week, month or year compares with the peri
 ### Map
 ![Map](docs/pictures/map-en.png)
 
-The app uses OpenStreetMap maps stored in the car, so you don't need internet while driving. There are maps for 401 regions around the world. You can add them over Wi-Fi or from USB, and the app tells you when a newer version is out.
+The app uses OpenStreetMap maps stored in the car, so you don't need internet while driving. There are maps for 401 regions around the world. You can add them over Wi-Fi or from USB, and the app tells you when a newer version is out. It also shows how much storage is left and lets you delete maps you no longer need.
 
 You can view the map north up, heading up or in 3D, and zoom in to a 5 m scale. Drives are recorded even where you have no map.
 
