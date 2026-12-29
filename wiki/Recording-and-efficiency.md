@@ -1,0 +1,71 @@
+English | [한국어](기록과-전비)
+
+With Auto start on, a recording starts when you shift out of P and ends when you turn the car off.
+
+- You can press "End recording" at any time. The next recording starts when you shift out of P again.
+- With Auto start off, press "Start recording" yourself. The recording still ends when you turn the car off.
+- A drive shorter than 300 m isn't saved unless you started or ended the recording by hand.
+- Time in P doesn't count as driving time.
+
+## Include idling
+This switch on the Drive screen decides what happens while the car stands in P. It is on by default.
+
+| Include idling | The recording ends | Energy used in P |
+|---|---|---|
+| On | When you turn the car off, however long you wait in P | Counts toward the efficiency, including what was used before you set off |
+| Off | After 10 minutes in P. If you turn the car on again within 10 minutes, the same recording carries on | Doesn't count |
+
+Leave it on if you want the efficiency to match the instrument cluster, which also counts idling. You can change the switch during a drive, and the efficiency is then worked out again for the whole drive.
+
+## How efficiency is counted
+The app divides the distance by the energy the car reports for the motors, climate, electronics and battery care. Energy recovered by braking is subtracted, and charging isn't counted.
+
+While you drive, the number can differ slightly from the one on the instrument cluster. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. In History, the title above the efficiency tells you which one you are looking at:
+
+- "From cluster" is the final number from the instrument cluster.
+- "From app" is the app's own calculation.
+
+A drive keeps the app's number in these cases:
+
+- Include idling was off.
+- The recording covers only part of the time the car was on, for example because you ended it by hand and drove on.
+- The drive was shorter than 300 m.
+- The cluster's number is less than half or more than twice the app's. It probably belongs to another drive then.
+- The drive was recorded with a version before 1.0.5.
+
+If you turn the car off only briefly, the cluster may go on counting as if it were one drive. The app saves two drives and gives both the same number once the cluster has finished.
+
+Taking over the number from the cluster hasn't been tested in a car yet.
+
+## Units
+The app uses the efficiency unit that is set in the car.
+
+| Unit in the car | Distance and speed | Altitude and map scale |
+|---|---|---|
+| km/kWh or kWh/100km | km, km/h | m, km |
+| mi/kWh | mi, mph | ft, mi |
+
+- When you change the unit in the car, the app follows within a few seconds. Past drives, the efficiency trend and shared photos change too.
+- The color of the route changes every 30 km/h, or every 20 mph.
+- GPX files always use meters.
+
+Only km/kWh has been tested in a car so far.
+
+## Efficiency trend
+"Week", "Month" and "Year" show the last 7 days, 30 days or 12 months next to the same length of time before that. The average is the total distance divided by the total energy, so a long drive counts for more than a short one. If you delete a drive, it also disappears from the trend.
+
+## Tunnels
+When GPS drops out, the app works out your position from the car's speed, and the screen says "No GPS, estimating position". If the tunnel is on a [map](Maps) stored in the car, the route follows the tunnel's road. Once GPS is back, the app corrects the part it estimated.
+
+## When the storage is full
+The screen says "Storage full, not saving". The recording goes on in memory, which holds more than 600 km, and is saved once there is room. Free up space on `/data`, for example by [moving a map](Maps#move-a-map) to `/oem_data` or deleting one. If the head unit restarts before that, the part that wasn't saved is lost.
+
+## Share a drive
+1. Turn on the car's hotspot and connect your phone to it.
+2. Open the drive in History and press the share button at the top.
+3. Choose "Photo" or "GPX".
+4. Scan the QR code with the phone's camera.
+
+- The link works only on the car's hotspot and closes after 5 minutes.
+- "Hide 500 m around start and end" leaves out every part of the route within 500 m of the start and the end, even where you pass them again on the way. With mi/kWh, the button says 1640 ft.
+- You can't share in valet mode.

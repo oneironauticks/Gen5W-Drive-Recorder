@@ -10,27 +10,26 @@ Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly o
 
 ### Drive
 - Draws your route on the map, colored by speed.
-- Shows distance, time, average and top speed, efficiency and altitude. The efficiency is the distance you drove divided by the energy the car reports as used, and it shows from the moment you set off.
+- Shows distance, time, average and top speed, efficiency and altitude.
 - Shows how much power the car is using right now, split into drive, climate, devices and battery care. While the car is charging, it shows the charging power.
-- Starts recording when you drive off, and ends the drive when you turn the car off. If you would rather do this yourself, turn off Auto start.
-- Counts the way the instrument cluster does, because Include idling is on by default. One recording runs until you turn the car off, however long you wait in P, and the energy used while you wait counts toward the efficiency. The number can differ slightly from the cluster while you drive. The next time you turn the car on, the cluster closes that drive and sends its final efficiency, and the recording takes it over.
-- Follows the efficiency unit set in the car. With km/kWh or kWh/100 km you see kilometers and km/h. With mi/kWh you see miles and mph, and altitude and the map scale are in feet. Past drives, the efficiency trend and shared photos use the same unit.
-- Saves two drives if you turn the car off only briefly, while the cluster keeps counting them as one. Both get the cluster's number once it arrives.
-- Turn off Include idling to leave out the energy used in P. Recording then ends after 10 minutes in P, and the efficiency differs from the one on the cluster.
-- Tells you if the car's storage is full. The app keeps the drive in memory and saves it once there is room.
+- Starts recording when you shift out of P and stops when you turn the car off. If you would rather start it yourself, turn off Auto start.
+- Counts efficiency like the instrument cluster, including the energy used while you wait in P. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. To leave out the energy used in P, turn off Include idling.
+- Uses the efficiency unit set in the car: km/kWh, kWh/100km or mi/kWh. With mi/kWh, you see miles, mph and feet.
 - Keeps drawing your route in tunnels where GPS drops out, using the car's speed and the roads on the map.
+
+The details are in [Recording and efficiency](../../wiki/Recording-and-efficiency).
 
 ### History
 ![History](docs/pictures/history-en.png)
 
-Open any past drive to see its route, efficiency, energy use and altitude graph. The title above the efficiency tells you where the number comes from: From cluster is the final number the instrument cluster sent, and From app is the app's own calculation. You can select several drives and delete them together.
+Open any past drive to see its route, efficiency, energy use and altitude graph. Above the efficiency it says From cluster if the number came from the instrument cluster, and From app if the app worked it out. You can select several drives and delete them together.
 
-To send a drive to your phone, connect the phone to the car's hotspot and scan the QR code on the screen. You get a photo (JPG) or a GPX file, and you can hide everything within 500 m of the start and the end, including the times you drive past there again.
+To send a drive to your phone, connect the phone to the car's hotspot and scan the QR code on the screen. You get a photo (JPG) or a GPX file. You can leave out everything within 500 m of the start and the end, even where you pass them again on the way.
 
 ### Efficiency
 ![Efficiency](docs/pictures/efficiency-en.png)
 
-See how your efficiency over the last week, month or year compares with the period before it. Tap the graph to see the numbers for that day.
+See how your efficiency over the last week, month or year compares with the period before it. Tap the graph to see the numbers for one day, or for one month in the year view.
 
 ### Map
 ![Map](docs/pictures/map-en.png)
@@ -88,6 +87,7 @@ If you haven't used this computer for building before, start with [Setting up yo
 
 ## Documentation
 You can find the details in the [wiki](../../wiki/Home).
+- Recording: [Recording and efficiency](../../wiki/Recording-and-efficiency)
 - Maps: [Maps](../../wiki/Maps), [Map list](../../wiki/Map-list)
 - Building: [Setting up your computer](../../wiki/Setting-up-your-computer), [Building](../../wiki/Building), [Signing key](../../wiki/Signing-key), [Packaging for NEMESIS](../../wiki/Packaging-for-NEMESIS)
 

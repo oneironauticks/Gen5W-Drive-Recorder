@@ -2,7 +2,12 @@
 
 English | [한국어](홈)
 
-The [README](../#readme) explains what the app does and how to install it. This wiki covers maps and building in more detail.
+The [README](../#readme) explains what the app does and how to install it. This wiki covers recording, maps and building in more detail.
+
+## Recording
+| Page | What is in it |
+|---|---|
+| [Recording and efficiency](Recording-and-efficiency) | When a recording starts and ends, how efficiency is counted, units, tunnels, and how to share a drive |
 
 ## Maps
 | Page | What is in it |
