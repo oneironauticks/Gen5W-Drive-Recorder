@@ -4,47 +4,24 @@ import android.graphics.Canvas;
 import android.graphics.Path;
 import android.graphics.RectF;
 
-import java.util.Set;
-import java.util.TreeSet;
-
-/** Managing the stored maps, in the place of Shelf: how full the two storages are, which one new maps go to, and every map with its size, date and storage. Pressing the other storage beside a map moves it there. Maps can be updated here too, and chosen and deleted. MapUpdate does the work */
+/** Managing the stored maps, in the place of Shelf. First the list: how full the two storages are, which one new maps go to, and every map. Pressing a map opens its page, with what can be done with it: update, move to the other storage, delete. MapUpdate does the work */
 final class Depot extends Hud {
-    private static final int HEAD = 126, PAD = 30, ROW = 72, MORE = 66, LIST = 292, TITLE = 44, FIRST = LIST + TITLE;        // the line above the maps stays in place while they are scrolled
+    private static final int HEAD = 126, PAD = 30, ROW = 72, LIST = 292, TITLE = 44, FIRST = LIST + TITLE;        // the line above the maps stays in place while they are scrolled
+    private static final int INFO = 222, ACTS = 312;           // on the page of one map: where the text begins, and the first button
     boolean open;
-    /** ids chosen for deletion / asking once more */
-    final Set<String> marked = new TreeSet<>(); boolean sure;
+    /** id of the map whose page is open, null for the list / asking before deleting it */
+    String one; boolean sure;
     private Atlas m; private float at;                         // how far the list is scrolled
-    private String[] ask = {}; private float foot;             // the question at the bottom and its height, 0 without one
     Depot(Skin s, Live v) { super(s, v); }
 
     void show() { open = true; at = 0; }
-    void shut() { open = false; clear(); }
-    void clear() { marked.clear(); sure = false; lay(m); }
-    void pick(String id) {
-        boolean on = !marked.remove(id); if (on) marked.add(id); sure = false; lay(m);
-        if (on) for (int i = 0; i < m.held.length; i++) if (m.held[i].id.equals(id)) at = Math.max(at, Math.min(end(), TITLE + rows(i) + ROW - (bottom() - LIST)));          // the question must not cover the map that was just chosen
-    }
-    /** New state: what is gone or being worked on is no longer chosen */
-    void lay(Atlas now) {
-        m = now; if (m == null) return;
-        Set<String> can = new TreeSet<>(); for (Atlas.One o : m.held) if (!busy(o)) can.add(o.id);
-        if (marked.retainAll(can)) sure = false;
-        ask = marked.isEmpty() ? new String[0] : s.wrap(question(), 22, Skin.PLAIN, w - 2 * PAD);
-        foot = marked.isEmpty() ? 0 : beside() ? 84 : 92 + 30 * ask.length;
-    }
+    void shut() { open = false; list(); }
+    void list() { one = null; sure = false; }
+    void pick(String id) { one = id; sure = false; }
+    /** New state: the page closes when its map is gone, and a map being worked on is not deleted */
+    void lay(Atlas now) { m = now; if (m == null || one == null) return; Atlas.One o = picked(); if (o == null) list(); else if (busy(o)) sure = false; }
+    private Atlas.One picked() { if (one != null) for (Atlas.One o : m.held) if (o.id.equals(one)) return o; return null; }
     private boolean busy(Atlas.One o) { return o.id.equals(m.here.id) && m.busy(); }
-    /** A map with a new version has a second line, for the button */
-    private boolean renew(Atlas.One o) { return o.have && o.fresh && !busy(o); }
-    /** Height of the first n maps in the list */
-    private float rows(int n) { float y = 0; for (int i = 0; i < n; i++) y += renew(m.held[i]) ? ROW + MORE : ROW; return y; }
-    private String question() {
-        long bytes = 0; boolean near = false; for (Atlas.One o : m.held) if (marked.contains(o.id)) { bytes += o.bytes; near |= o.near && o.have; }
-        return !sure ? Words.say("지우면 " + Shelf.mb(bytes) + "가 비워집니다", "Deleting frees up " + Shelf.mb(bytes)) : near ? Words.say("지금 위치의 지도도 지웁니다. 주행 기록은 남습니다", "Includes the map of this area. Your drives stay") : Words.say("되돌릴 수 없습니다. 주행 기록은 남습니다", "This cannot be undone. Your drives stay");
-    }
-    private String erase() { return sure ? Words.say(marked.size() + "개 지우기", "Delete " + marked.size()) : Words.say("지우기", "Delete"); }
-    private static String cancel() { return Words.say("취소", "Cancel"); }
-    /** The question fits left of its buttons */
-    private boolean beside() { return ask.length == 1 && s.width(ask[0], 22, Skin.PLAIN) + s.width(erase(), 22, Skin.MEDIUM) + s.width(cancel(), 22, Skin.MEDIUM) + 2 * 56 + 12 + 20 <= w - 2 * PAD; }
 
     /** One storage: its name, what is free, and a bar with our maps (violet) and everything else (gray) */
     static void gauge(Canvas c, Skin s, Atlas.Storage k, float x, float y, float wide) {
@@ -58,94 +35,123 @@ final class Depot extends Hud {
     static float gauges(Canvas c, Skin s, Atlas m, float y, float w) { int n = m.storages.length; float one = (w - 2 * PAD - 28 * (n - 1)) / Math.max(1, n); for (int i = 0; i < n; i++) gauge(c, s, m.storages[i], PAD + i * (one + 28), y, one); return one; }
     static String gb(double bytes) { return bytes < 1e9 ? Shelf.mb(bytes) : fixed(bytes / 1e9, 1) + "GB"; }
 
-    @Override int grab(float x, float y) { return y > LIST && y < bottom() && end() > 0 ? SCROLL : TAP; }
-    private float bottom() { return h - 8 - foot; }
-    private float end() { return m == null ? 0 : Math.max(0, TITLE + rows(m.held.length) + 8 - (bottom() - LIST)); }
+    @Override int grab(float x, float y) { return one == null && y > LIST && y < bottom() && end() > 0 ? SCROLL : TAP; }
+    private float bottom() { return h - 8; }
+    private float end() { return m == null ? 0 : Math.max(0, TITLE + ROW * m.held.length + 8 - (bottom() - LIST)); }
     @Override boolean scroll(float d) { float was = at; at = Math.max(0, Math.min(end(), at + d)); return at != was; }
 
     @Override void stamp(Canvas c, float w, float h) {
-        panel(c, w, h, HEAD); s.box(c, 8, LIST, w - 16, h - 8 - LIST, 32, s.raise); s.box(c, 8, LIST, w - 16, 32, 0, s.raise);
+        float top = one == null ? LIST : INFO; panel(c, w, h, HEAD); s.box(c, 8, top, w - 16, h - 8 - top, 32, s.raise); s.box(c, 8, top, w - 16, 32, 0, s.raise);
     }
     @Override void paint(Canvas c) {
         if (m == null) return;
-        plate(c, 0, 0, (int) w, (int) h, ""); long bytes = 0, spare = 0; int into = 0; for (Atlas.One o : m.held) bytes += o.bytes;
+        Atlas.One o = picked(); plate(c, 0, 0, (int) w, (int) h, one == null ? "" : "one"); s.text(c, Shelf.manage(), 28, 37, 20, Skin.MEDIUM, 0xffffffff);
+        if (o == null) all(c); else page(c, o);
+    }
+    private void all(Canvas c) {
+        long bytes = 0, spare = 0; int into = 0, n = m.held.length; for (Atlas.One o : m.held) bytes += o.bytes;
         for (int i = 0; i < m.storages.length; i++) if (m.storages[i].name.equals(m.into)) into = i + 1;
         for (int i = 0; i < m.storages.length; i++) if (into == 0 || into == i + 1) spare = Math.max(spare, m.storages[i].spare);
-        int n = m.held.length; s.text(c, Words.say("지도 관리", "Manage maps"), 28, 37, 20, Skin.MEDIUM, 0xffffffff);
         s.text(c, n == 0 ? Words.say("저장된 지도 없음", "No maps stored") : Words.say("지도 " + n + "개, " + gb(bytes), n + (n == 1 ? " map, " : " maps, ") + gb(bytes)), 28, 96, 36, Skin.BOLD, 0xffffffff);
-        pill(c, "close", Words.say("닫기", "Close"), w - 28, 54, 0x2bffffff, 0xffffffff);
+        pill(c, "close", Words.say("닫기", "Close"), w - 28, 54, 0x2bffffff, 0xffffffff); room(c);
+        if (m.storages.length > 1) into(c, HEAD + 94, into, spare);
+        else s.text(c, spare < TINY ? Words.say("지도를 더 넣을 자리가 없습니다", "No room for another map") : Words.say("지도 한 장을 " + Shelf.mb(spare) + "까지 더 넣을 수 있습니다", "Room for one more map of up to " + Shelf.mb(spare)), PAD, HEAD + 131, 20, Skin.PLAIN, s.line1);
+        rows(c);
+    }
+    /** How full the storages are */
+    private void room(Canvas c) {
         float y = HEAD + 16, one = gauges(c, s, m, y, w);
         for (int i = 0; i < m.storages.length; i++) { Atlas.Storage k = m.storages[i]; float x = PAD + i * (one + 28); s.text(c, Words.say("지도 ", "Maps ") + Shelf.mb(k.maps), x, y + 66, 18, Skin.PLAIN, s.line2); s.right(c, Words.say("전체 ", "of ") + gb(k.total), x + one, y + 66, 18, Skin.PLAIN, s.line2); }
-        if (m.storages.length > 1) into(c, y + 78, into, spare);
-        else s.text(c, spare < TINY ? Words.say("지도를 더 넣을 자리가 없습니다", "No room for another map") : Words.say("지도 한 장을 " + Shelf.mb(spare) + "까지 더 넣을 수 있습니다", "Room for one more map of up to " + Shelf.mb(spare)), PAD, y + 115, 20, Skin.PLAIN, s.line1);
-        list(c); if (foot > 0) foot(c);
     }
     private static final int TINY = 5000000;                   // no map is smaller, in bytes
     /** Which storage new maps go to, and how large one more map may be there */
     private void into(Canvas c, float y, int on, long spare) {
-        choice(c, new String[] { Words.say("자동", "Auto"), m.storages[0].name, m.storages[1].name }, new String[] { "into0", "into1", "into2" }, on, w - PAD, y, 20, w < 560 ? 32 : 44, s.raise, s.title, true);
+        choice(c, new String[] { Words.say("자동", "Auto"), m.storages[0].name, m.storages[1].name }, new String[] { "into0", "into1", "into2" }, on, w - PAD, y, w < 560 ? 32 : 44);
         s.text(c, w < 560 ? Words.say("새 지도", "New maps") : Words.say("새 지도를 넣을 곳", "New maps go to"), PAD, y + 26, 20, Skin.MEDIUM, s.title);
         s.text(c, spare < TINY ? Words.say("자리 없음", "No room") : Words.say(Shelf.mb(spare) + "까지", "Up to " + Shelf.mb(spare)), PAD, y + 51, 18, Skin.PLAIN, spare < TINY ? s.toneIn[3] : s.line2);
     }
-    /** Choices side by side, each as wide as its text and room. on = the one that applies now. Without seen or a key they are only drawn. Returns the left end */
-    private float choice(Canvas c, String[] texts, String[] keys, int on, float right, float y, float size, float room, int face, int ink, boolean seen) {
-        float x = right; float[] wide = new float[texts.length]; for (int i = 0; i < texts.length; i++) x -= wide[i] = s.width(texts[i], size, Skin.MEDIUM) + room;
-        float left = x; s.box(c, left, y, right - left, 60, 22, face);
+    /** Choices side by side, each as wide as its text and room. on = the one that applies now */
+    private void choice(Canvas c, String[] texts, String[] keys, int on, float right, float y, float room) {
+        float x = right; float[] wide = new float[texts.length]; for (int i = 0; i < texts.length; i++) x -= wide[i] = s.width(texts[i], 20, Skin.MEDIUM) + room;
+        s.box(c, x, y, right - x, 60, 22, s.raise);
         for (int i = 0; i < texts.length; i++) {
-            if (i == on) s.box(c, x, y, wide[i], 60, 22, s.brand); else if (pressed != null && pressed.equals(keys[i])) s.box(c, x, y, wide[i], 60, 22, s.track);
-            s.center(c, texts[i], x + wide[i] / 2, y + 37, size, Skin.MEDIUM, i == on ? 0xffffffff : ink); if (seen && keys[i] != null) spot(keys[i], x, y, wide[i], 60, 0); x += wide[i];
+            if (i == on) s.box(c, x, y, wide[i], 60, 22, s.brand); else if (keys[i].equals(pressed)) s.box(c, x, y, wide[i], 60, 22, s.track);
+            s.center(c, texts[i], x + wide[i] / 2, y + 37, 20, Skin.MEDIUM, i == on ? 0xffffffff : s.title); spot(keys[i], x, y, wide[i], 60, 0); x += wide[i];
         }
-        return left;
     }
-    private void list(Canvas c) {
-        at = Math.max(0, Math.min(at, end())); float low = bottom(), right = w - PAD; boolean can = !m.busy() && !m.is("checking");
+    private void rows(Canvas c) {
+        at = Math.max(0, Math.min(at, end())); float low = bottom();
         Path sheet = new Path(); sheet.addRoundRect(new RectF(8, HEAD, w - 8, h - 8), 32, 32, Path.Direction.CW); c.save(); c.clipPath(sheet);
-        float y = LIST + 14; String bad = m.problem.equals("delete") ? Words.say("지우지 못한 지도가 있습니다. 다시 해 보세요", "A map could not be deleted. Try again") : m.problem.equals("move") ? Words.say("옮기지 못했습니다. 지도는 원래 자리에 있습니다", "Could not move the map. It is still where it was")
-                : m.problem.equals("full") ? Words.say("옮길 자리가 약 " + Shelf.mb(m.lack) + " 모자랍니다", "Too little room to move it, by about " + Shelf.mb(m.lack)) : "";
-        s.text(c, !bad.isEmpty() ? bad : m.held.length == 0 ? Words.say("와이파이나 USB로 지도를 넣으면 여기에 나옵니다", "Maps from Wi-Fi or USB appear here") : Words.say("지울 지도 고르기", "Choose to delete"), PAD, y + 20, 20, Skin.MEDIUM, bad.isEmpty() ? s.title : s.toneIn[3]);
-        if (bad.isEmpty() && m.held.length > 0 && m.storages.length > 1 && !m.busy()) s.right(c, Words.say("누르면 옮겨집니다", "Press to move"), right, y + 20, 20, Skin.MEDIUM, s.title);
+        float y = LIST + 14; String bad = trouble();
+        s.text(c, !bad.isEmpty() ? bad : m.held.length == 0 ? Words.say("와이파이나 USB로 지도를 넣으면 여기에 나옵니다", "Maps from Wi-Fi or USB appear here") : m.storages.length > 1 ? Words.say("지도를 눌러 업데이트, 옮기기, 지우기", "Press a map to update, move or delete it") : Words.say("지도를 눌러 업데이트, 지우기", "Press a map to update or delete it"), PAD, y + 20, 20, Skin.MEDIUM, bad.isEmpty() ? s.title : s.toneIn[3]);
         c.clipRect(0, FIRST, w, low); y = FIRST - at;
-        for (Atlas.One o : m.held) {
-            if (y > low) break;
-            float tall = renew(o) ? ROW + MORE : ROW; if (y + tall > FIRST) row(c, o, y, tall, right, low, can);
-            y += tall;
-        }
+        for (Atlas.One o : m.held) { if (y > low) break; if (y + ROW > FIRST) row(c, o, y, low); y += ROW; }
         c.restore();
         if (at > 0) s.box(c, 8, FIRST, w - 16, 1.5f, 0, s.track);
         if (end() > 0) { float room = low - FIRST - 24, all = room + 24 + end(), thumb = Math.max(36, room * (room + 24) / all); s.box(c, w - 18, FIRST + 12 + (room - thumb) * at / end(), 5, thumb, 2.5f, s.track); }
+    }
+    /** What went wrong with the last move or deletion */
+    private String trouble() {
+        return m.problem.equals("delete") ? Words.say("지우지 못한 지도가 있습니다. 다시 해 보세요", "A map could not be deleted. Try again") : m.problem.equals("move") ? Words.say("옮기지 못했습니다. 지도는 원래 자리에 있습니다", "Could not move the map. It is still where it was")
+                : m.problem.equals("full") ? Words.say("옮길 자리가 약 " + Shelf.mb(m.lack) + " 모자랍니다", "Too little room to move it, by about " + Shelf.mb(m.lack)) : "";
     }
     /** What is being done with the map, and how far it is */
     private String doing() {
         boolean all = m.is("verifying") || m.total > 0 && m.done >= m.total; int part = m.total > 0 ? (int) (100 * m.done / m.total) : 0;
         return all ? Words.say("검사하는 중", "Checking") : (m.is("moving") ? Words.say("옮기는 중 ", "Moving ") : m.is("copying") ? Words.say("복사 중 ", "Copying ") : Words.say("받는 중 ", "Downloading ")) + part + "%";
     }
-    /** can = nothing else is being done with the maps */
-    private void row(Canvas c, Atlas.One o, float y, float tall, float right, float low, boolean can) {
-        boolean busy = busy(o), on = marked.contains(o.id), two = o.have && !busy && m.storages.length > 1; String key = "pick:" + o.id; float x = PAD + 46, cy = y + ROW / 2f;
-        if (key.equals(pressed)) s.box(c, 16, y + 2, w - 32, tall - 4, 22, s.track);
-        if (on) { s.dot(c, PAD + 15, cy, 15, s.brand); s.icon(c, Skin.CHECK, PAD + 4, cy - 11, 22, 2.6f, 0xffffffff); } else if (!busy) { s.dot(c, PAD + 15, cy, 15, s.line2); s.dot(c, PAD + 15, cy, 13, s.raise); }
-        float edge;                                            // where the right part begins: the storages, or one phrase on the state
-        if (two) {
-            String[] in = new String[m.storages.length], keys = new String[in.length]; int at = -1; boolean room = false;
-            for (int i = 0; i < in.length; i++) { in[i] = m.storages[i].name; keys[i] = "mapMove:" + o.id; if (in[i].equals(o.in)) { at = i; keys[i] = null; } else room = m.storages[i].spare >= o.size; }
-            edge = choice(c, in, keys, at, right, y + 6, 18, 28, s.face, can && room ? s.title : s.line2, can && shown(y + 6, low));          // without room it can still be pressed: the answer says how much is missing
-        } else {
-            String t = busy ? doing() : !o.have ? o.part == o.bytes ? Words.say("받다 만 파일", "Unfinished") : Words.say("읽을 수 없음", "Unreadable") : o.fresh ? Words.say("새 버전 있음", "New version") : o.newDate > 0 ? Words.say("최신 버전", "Up to date") : "";
-            edge = right - s.width(t, 20, Skin.MEDIUM); s.text(c, t, edge, y + 43, 20, Skin.MEDIUM, !busy && (!o.have || o.fresh) ? s.toneIn[3] : s.ink);
-        }
-        String near = o.near ? Words.say("지금 위치", "Here") : ""; float tag = near.isEmpty() ? 0 : s.width(near, 17, Skin.MEDIUM) + 20, most = edge - 14 - x, fit = most - (tag > 0 ? tag + 10 : 0), k = Math.min(1, fit / s.width(o.name, 22, Skin.MEDIUM));
+    /** What to know about a map before opening it: work going on, a broken file, a new version */
+    private String state(Atlas.One o) { return busy(o) ? doing() : !o.have ? broken(o) : o.fresh ? Words.say("새 버전", "New version") : ""; }
+    private static String broken(Atlas.One o) { return o.part == o.bytes ? Words.say("받다 만 파일", "Unfinished") : Words.say("읽을 수 없음", "Unreadable"); }
+    private void row(Canvas c, Atlas.One o, float y, float low) {
+        String key = "open:" + o.id, t = state(o), more = (o.have ? Shelf.date(o.date) + ", " : "") + Shelf.mb(busy(o) && m.is("moving") ? o.size : o.bytes) + ", " + o.in; float right = w - PAD - 22, edge = right - 8 - s.width(t, 20, Skin.MEDIUM), most = edge - 14 - PAD;
+        if (key.equals(pressed)) s.box(c, 16, y + 2, w - 32, ROW - 4, 22, s.track);
+        s.text(c, t, edge, y + 43, 20, Skin.MEDIUM, busy(o) ? s.ink : s.toneIn[3]); s.icon(c, Skin.NEXT, right - 2, y + 25, 22, 2.2f, s.line2);
+        float tag = o.near ? near(c, 0, 0, false) + 10 : 0, fit = most - tag, k = Math.min(1, fit / s.width(o.name, 22, Skin.MEDIUM));
         String name = o.name; if (k < 0.75f) { k = 0.75f; while (name.length() > 1 && k * s.width(name + "...", 22, Skin.MEDIUM) > fit) name = name.substring(0, name.length() - 1); name = name.trim() + "..."; }          // smaller letters are hard to read in the car
-        float end = s.text(c, name, x, y + 31, 22 * k, Skin.MEDIUM, s.title);
-        if (tag > 0) { s.box(c, end + 10, y + 10, tag, 28, 14, s.tone[0]); s.text(c, near, end + 20, y + 30, 17, Skin.MEDIUM, s.toneIn[0]); }
-        String more = (o.have ? Shelf.date(o.date) + ", " : "") + Shelf.mb(busy && m.is("moving") ? o.size : o.bytes) + (two ? "" : ", " + o.in); s.text(c, more, x, y + 56, 18 * Math.min(1, most / s.width(more, 18, Skin.PLAIN)), Skin.PLAIN, s.line2);
-        if (tall > ROW) { String t = o.part > 0 ? Shelf.resume() : Shelf.update(o.mb); Flow.button(c, this, s, "mapUpdate:" + o.id, t, null, x, y + ROW - 2, s.width(t, 22, Skin.MEDIUM) + 56, s.face, s.title, can && m.wifi && shown(y + ROW - 2, low)); }
-        float a = Math.max(y, FIRST), b = Math.min(y + tall, low); if (!busy && b > a) spot(key, 8, a, (two ? edge - 6 : w - 8) - 8, b - a, 0);
+        float end = s.text(c, name, PAD, y + 31, 22 * k, Skin.MEDIUM, s.title); if (o.near) near(c, end + 10, y + 10, true);
+        s.text(c, more, PAD, y + 56, 18 * Math.min(1, most / s.width(more, 18, Skin.PLAIN)), Skin.PLAIN, s.line2);
+        float a = Math.max(y, FIRST), b = Math.min(y + ROW, low); if (b > a) spot(key, 8, a, w - 16, b - a, 0);
     }
-    /** A button at y in the list is in sight. Scrolled out it cannot be pressed */
-    private static boolean shown(float y, float low) { return y > FIRST - 20 && y + 60 < low + 20; }
-    private void foot(Canvas c) {
-        float y = bottom(), x; s.box(c, 8, y, w - 16, foot, 32, s.face); s.box(c, 8, y, w - 16, 32, 0, s.face); s.box(c, 8, y, w - 16, 1.5f, 0, s.track);
-        x = pill(c, "erase", erase(), w - PAD + 10, h - 80, s.stop, 0xffffffff); pill(c, "keep", cancel(), x - 12, h - 80, s.raise, s.title);
-        if (beside()) s.text(c, ask[0], PAD, h - 42, 22, Skin.PLAIN, s.title); else for (int i = 0; i < ask.length; i++) s.text(c, ask[i], PAD, y + 36 + 30 * i, 22, Skin.PLAIN, s.title);
+    /** The mark on the map of this place. Returns its width */
+    private float near(Canvas c, float x, float y, boolean seen) {
+        String t = Words.say("지금 위치", "Here"); float wide = s.width(t, 17, Skin.MEDIUM) + 20;
+        if (seen) { s.box(c, x, y, wide, 28, 14, s.tone[0]); s.text(c, t, x + 10, y + 20, 17, Skin.MEDIUM, s.toneIn[0]); }
+        return wide;
+    }
+
+    // ---- the page of one map ----
+    private void page(Canvas c, Atlas.One o) {
+        float edge = pill(c, "up", Words.say("뒤로", "Back"), w - 28, 54, 0x2bffffff, 0xffffffff), low = h - 78; s.text(c, o.name, 28, 96, 36 * Math.min(1, (edge - 44) / s.width(o.name, 36, Skin.BOLD)), Skin.BOLD, 0xffffffff); room(c);
+        if (sure) { ask(c, o, low); return; }
+        boolean busy = busy(o), can = !m.busy() && !m.is("checking"); String bad = wrong(o), other = m.busy() ? Words.say("다른 지도 작업 중", "Busy with another map") : "";
+        s.text(c, (o.have ? Shelf.date(o.date) + ", " : "") + Shelf.mb(busy && m.is("moving") ? o.size : o.bytes), PAD, INFO + 38, 22, Skin.MEDIUM, s.title); if (o.near) near(c, w - PAD - near(c, 0, 0, false), INFO + 18, true);
+        String t = !bad.isEmpty() ? bad : Words.say(o.in + "에 저장됨", "Stored on " + o.in) + (o.have && !o.fresh && o.newDate > 0 ? Words.say(", 최신 버전", ", up to date") : ""); s.text(c, t, PAD, INFO + 68, 20 * Math.min(1, (w - 2 * PAD) / s.width(t, 20, Skin.PLAIN)), Skin.PLAIN, bad.isEmpty() ? s.line1 : s.toneIn[3]);
+        if (busy) {
+            float wide = w - 2 * PAD, part = m.is("verifying") ? 1 : m.total > 0 ? Math.min(1, (float) m.done / m.total) : 0; s.text(c, doing(), PAD, ACTS + 62, 30, Skin.BOLD, s.ink);
+            s.box(c, PAD, ACTS + 84, wide, 12, 6, s.track); s.box(c, PAD, ACTS + 84, Math.max(12, wide * part), 12, 6, s.brand); return;
+        }
+        float y = ACTS;
+        if (o.have && o.fresh) { act(c, "mapUpdate:" + o.id, o.part > 0 ? Shelf.resume() : Shelf.update(o.mb), Skin.REFRESH, can && m.wifi, !can ? other : Words.say("와이파이 필요", "Needs Wi-Fi"), y, s.brand, 0xffffffff); y += 72; }
+        if (o.have) for (Atlas.Storage k : m.storages) if (!k.name.equals(o.in)) {
+            act(c, "mapMove:" + o.id, Words.say(k.name + "로 옮기기", "Move to " + k.name), Skin.SWAP, can && k.spare >= o.size, !can ? other : Words.say("자리 " + Shelf.mb(Math.max(1e6, o.size - k.spare)) + " 모자람", Shelf.mb(Math.max(1e6, o.size - k.spare)) + " short"), y, s.face, s.title); y += 72;
+            if (can && k.spare < o.size && k.free >= o.size) s.text(c, Words.say("차가 쓸 공간은 남겨 둡니다", "Some space is kept free for the car"), PAD, y + 14, 18, Skin.PLAIN, s.line2);          // otherwise the free space above looks like enough
+        }
+        act(c, "erase", Words.say("지우기", "Delete"), Skin.TRASH, true, "", low, s.face, s.rec);
+    }
+    /** What to say on this page about the last attempt */
+    private String wrong(Atlas.One o) {
+        if (!o.have) return broken(o); if (!o.id.equals(m.here.id) && !m.problem.equals("full")) return "";
+        return m.problem.equals("space") ? Words.say("받을 자리가 약 " + Shelf.mb(m.lack) + " 모자랍니다", "Too little room to download it, by about " + Shelf.mb(m.lack)) : m.problem.equals("network") ? Words.say("받지 못했습니다. 다시 해 보세요", "The download failed. Try again") : trouble();
+    }
+    /** One thing to do with the map, as wide as the page. If it cannot be done now, why stands beside it */
+    private void act(Canvas c, String key, String text, String icon, boolean can, String why, float y, int face, int ink) {
+        float x = PAD - 10, wide = w - 2 * x; Flow.button(c, this, s, key, text, icon, x, y, wide, face, ink, can); if (can || why.isEmpty()) return;
+        float room = wide - 66 - s.width(text, 22, Skin.MEDIUM) - 40; s.right(c, why, x + wide - 24, y + 37, 18 * Math.min(1, room / s.width(why, 18, Skin.MEDIUM)), Skin.MEDIUM, face == s.brand ? 0xffffffff : s.toneIn[3]);
+    }
+    private void ask(Canvas c, Atlas.One o, float low) {
+        String t = (o.near && o.have ? Words.say("지금 위치의 지도입니다. ", "This is the map of your current area. ") : "") + Words.say(Shelf.mb(o.bytes) + "가 비워지고 되돌릴 수 없습니다. 주행 기록은 남습니다.", "Deleting it frees up " + Shelf.mb(o.bytes) + " and cannot be undone. Your drives stay."); float y = INFO + 84;
+        s.text(c, Words.say("이 지도를 지울까요?", "Delete this map?"), PAD, INFO + 44, 26, Skin.BOLD, s.title); for (String l : s.wrap(t, 22, Skin.PLAIN, w - 2 * PAD)) { s.text(c, l, PAD, y, 22, Skin.PLAIN, s.line1); y += 32; }
+        act(c, "keep", Words.say("취소", "Cancel"), null, true, "", low - 72, s.face, s.title); act(c, "erase", Words.say("지우기", "Delete"), Skin.TRASH, true, "", low, s.stop, 0xffffffff);
     }
 }

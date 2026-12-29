@@ -243,14 +243,14 @@ final class Deck {
     // ---- presses ----
     /** The back button. false if there is nothing to do: the app goes to the background */
     boolean back() {
-        if (share.t != null || legal.open()) press("close"); else if (depot.open) press(depot.marked.isEmpty() ? "close" : "keep"); else if (list.marked != null) press("cancel"); else if (more) press("foldr"); else if (page != DRIVE) go(DRIVE); else return false;
+        if (share.t != null || legal.open()) press("close"); else if (depot.open) press(depot.sure ? "keep" : depot.one != null ? "up" : "close"); else if (list.marked != null) press("cancel"); else if (more) press("foldr"); else if (page != DRIVE) go(DRIVE); else return false;
         return true;
     }
     /** The app was left, or the share has been open for long */
     void leave() { if (share.t != null) press("close"); }
     void press(String name) {
         if (name.startsWith("map")) { int k = name.indexOf(':'); host.map(k < 0 ? name : name.substring(0, k), k < 0 ? "" : name.substring(k + 1)); return; }
-        if (name.startsWith("pick:")) { depot.pick(name.substring(5)); host.redraw(depot); return; }
+        if (name.startsWith("open:")) { depot.pick(name.substring(5)); host.map("mapLook", ""); host.redraw(depot); return; }
         int number = name.charAt(name.length() - 1) - '0';
         if (name.startsWith("tab")) { go(number); return; }
         if (name.startsWith("row")) {
@@ -279,12 +279,12 @@ final class Deck {
             case "legal": legal.show(0); layout(); return;
             case "close": if (share.t == null && !legal.open()) depot.shut(); share.shut(); legal.shut(); layout(); return;
             case "store": if (page != MAP) go(MAP); depot.show(); layout(); host.map("mapLook", ""); return;
-            case "keep": if (depot.sure) { depot.sure = false; depot.lay(atlas); } else depot.clear(); host.redraw(depot); return;
+            case "up": depot.list(); host.redraw(depot); return;
+            case "keep": depot.sure = false; host.redraw(depot); return;
             case "erase":
-                if (!depot.sure) { depot.sure = true; asked = System.nanoTime() / 1000000; depot.lay(atlas); host.redraw(depot); return; }
+                if (!depot.sure) { depot.sure = true; asked = System.nanoTime() / 1000000; host.redraw(depot); return; }
                 if (!calm()) return;
-                StringBuilder ids = new StringBuilder(); for (String id : depot.marked) ids.append(ids.length() > 0 ? "," : "").append(id);
-                depot.clear(); host.map("mapDelete", ids.toString()); host.redraw(depot); return;
+                String id = depot.one; depot.list(); host.map("mapDelete", id); host.redraw(depot); return;
             case "cover": share.cover(); return;
             case "again": share.start(); return;
             default: return;
