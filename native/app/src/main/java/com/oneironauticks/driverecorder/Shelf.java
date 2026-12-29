@@ -42,12 +42,15 @@ final class Shelf extends Hud {
         if (m.is("waiting")) { f.button("mapPause", Words.say("그만 기다리기", "Stop waiting"), null, false, true); f.text(waiting(), 20, ink, 0); return; }
         if (m.is("verifying")) { f.text(verifying(), 20, ink, 0); return; }
         if (m.is("copying")) { f.text(copying(), 20, ink, 0); return; }
+        if (m.is("moving")) { f.text(Words.say("지도를 다른 저장공간으로 옮기는 중", "Moving the map to the other storage"), 20, ink, 0); return; }
         if (m.is("checking")) { f.text(Words.say("새 지도가 있는지 확인하는 중", "Looking for a newer map"), 20, ink, 0); return; }
-        boolean get = m.here.fresh || m.done > 0 || !have;
-        if (get) f.button("mapStart", m.done > 0 ? resume() : have ? update(m.here.mb) : Words.say("지도 받기", "Get map"), null, true, m.wifi);
+        boolean get = m.here.fresh || m.done > 0 || !have, spill = m.problem.equals("space") && !m.other.isEmpty();
+        if (spill) f.button("mapOther", spill(m.other), null, true, m.wifi || m.usb);
+        if (get) f.button("mapStart", m.done > 0 ? resume() : have ? update(m.here.mb) : Words.say("지도 받기", "Get map"), null, !spill, m.wifi);
         else f.button("mapCheck", Words.say("지금 확인", "Check now"), Skin.REFRESH, false, m.wifi);
         if (m.usb) f.button("mapUsb", usb(), Skin.USB, false, true);
         f.text(m.problem.equals("network") ? Words.say("받지 못했습니다. 연결을 확인하고 다시 해 보세요.", "Download failed. Check the connection and try again.")
+                : spill ? Words.say("고른 저장공간에 약 " + mb(m.lack) + "가 모자랍니다. " + m.other + "에는 들어갑니다.", "The storage you chose is short by about " + mb(m.lack) + ". It fits on " + m.other + ".")
                 : m.problem.equals("space") ? Words.say("저장 공간이 부족합니다. 약 " + mb(m.lack) + "를 비워 주세요.", "Not enough storage. Free up about " + mb(m.lack) + ".")
                 : !m.wifi ? Words.say("와이파이에 연결하면 받을 수 있습니다", "Connect to Wi-Fi to download")
                 : m.metered && get ? metered(mb(Math.max(0, (m.total > 0 ? m.total : m.here.mb * 1e6) - m.done))) : "", 20, ink, 0);
@@ -58,6 +61,7 @@ final class Shelf extends Hud {
     static String verifying() { return Words.say("받은 지도를 검사하는 중", "Checking the downloaded map"); }
     static String copying() { return Words.say("USB에서 지도를 복사하는 중", "Copying the map from USB"); }
     static String resume() { return Words.say("이어서 받기", "Resume download"); }
+    static String spill(String other) { return Words.say(other + "에 넣기", "Use " + other); }
     static String usb() { return Words.say("USB에서 복사", "Copy from USB"); }
 
     @Override int grab(float x, float y) { return y > top && all > h ? SCROLL : TAP; }
@@ -94,7 +98,7 @@ final class Shelf extends Hud {
         int n = m.held.length, fresh = 0; for (Atlas.One o : m.held) if (o.have && o.fresh && !o.id.equals(m.here.id)) fresh++;
         String t = n == 0 ? Words.say("저장된 지도 없음", "No maps stored") : Words.say("저장된 지도 " + n + "개", n + (n == 1 ? " map stored" : " maps stored")), go = manage(); float wide = s.width(go, 22, Skin.MEDIUM) + 56;
         s.text(c, t, PAD, y + (fresh > 0 ? 38 : 51), 22, Skin.MEDIUM, s.title); if (fresh > 0) s.text(c, Words.say("새 버전 " + fresh + "개", fresh + (fresh == 1 ? " has a new version" : " have new versions")), PAD, y + 64, 18, Skin.MEDIUM, s.toneIn[3]);
-        boolean full = m.problem.equals("space"); if (n > 0) Flow.button(c, this, s, "store", go, null, w - PAD - wide, y + 14, wide, full ? s.brand : s.face, full ? 0xffffffff : s.title, true);
+        boolean full = m.problem.equals("space") && m.other.isEmpty(); if (n > 0) Flow.button(c, this, s, "store", go, null, w - PAD - wide, y + 14, wide, full ? s.brand : s.face, full ? 0xffffffff : s.title, true);
         Depot.gauges(c, s, m, y + 88, w);
     }
     static String manage() { return Words.say("지도 관리", "Manage maps"); }
@@ -106,13 +110,14 @@ final class Shelf extends Hud {
         static boolean wanted(Atlas m) { return m != null && m.known() && !m.here.have && !m.is("checking"); }
         /** Works out width and height. most = width available */
         float[] lay(Atlas m, float most) {
-            boolean busy = m.is("downloading", "verifying", "copying", "waiting"); String n = m.here.name;
+            boolean busy = m.busy() || m.is("waiting"); String n = m.here.name;
             String text = m.is("downloading") ? Words.say(n + " 지도 받는 중 " + mb(m.done) + " / " + (m.total > 0 ? mb(m.total) : m.here.mb + "MB"), "Downloading " + n + ", " + mb(m.done) + " / " + (m.total > 0 ? mb(m.total) : m.here.mb + "MB"))
                     : m.is("verifying") ? verifying() : m.is("copying") ? copying() : m.is("waiting") ? waiting()
                     : m.problem.equals("space") ? Words.say("저장 공간이 부족해 지도를 받지 못했습니다", "Not enough storage to download the map") : m.problem.equals("network") ? Words.say("지도를 받지 못했습니다", "The map could not be downloaded")
                     : m.usb || m.wifi ? Words.say("이곳의 지도가 아직 없습니다", "No map for this area yet") : Words.say("와이파이에 연결하면 이곳의 지도를 받을 수 있습니다", "Connect to Wi-Fi to download the map for this area");
             boolean full = m.problem.equals("space") && !busy, tap = !busy && (m.usb || m.wifi || full); flow = new Flow(s, 26, tap ? 10 : 20, most - 36, 10, 14, s.raise); flow.text(text, 22, s.title, 16);
-            if (full) flow.button("store", manage(), null, true, true);
+            if (full && !m.other.isEmpty()) flow.button("mapOther", spill(m.other), null, true, m.wifi || m.usb);
+            if (full) flow.button("store", manage(), null, m.other.isEmpty(), true);
             else if (tap && m.usb) flow.button("mapUsb", usb(), null, true, true);
             else if (tap) for (Atlas.One c : m.choices) flow.button("mapGet:" + c.id, c.id.equals(m.here.id) && m.done > 0 ? resume() : Words.say(c.name + " 받기 (" + c.mb + "MB)", "Get " + c.name + " (" + c.mb + "MB)"), null, true, true);
             float tall = Math.max(70, flow.end() + (tap ? 10 : 20)); return new float[] { (float) Math.ceil((flow.far + 10) / 24) * 24, tall };       // in steps of 24, so that the window does not change size with every number during a download

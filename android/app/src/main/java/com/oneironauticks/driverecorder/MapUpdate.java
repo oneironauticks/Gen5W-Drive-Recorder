@@ -34,6 +34,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.CRC32;
 
 /**
  * Downloads only the map of the country we are in, and only over Wi-Fi. A person has to press the button.
@@ -69,10 +70,12 @@ public final class MapUpdate {
     private Region local;                         // the map of this place. Differs from region only while the map of another country is being updated
     private boolean online, due;                  // Wi-Fi has just connected, so look for new versions
     private long tried;
-    private String state = "idle";                // idle checking downloading waiting(Wi-Fi) paused verifying copying failed
+    private String state = "idle";                // idle checking downloading waiting(Wi-Fi) paused verifying copying(from USB) moving(to the other storage) failed
     private String problem = "";
     private long total, done;
     private long lack;                            // with problem "space": how many bytes have to be freed
+    private String other = "";                    // with problem "space": the storage that was not chosen, if the map fits there
+    private boolean copied;                       // the last map came from a USB drive, not from the server
 
     private MapUpdate(Application app) {
         this.app = app;
@@ -80,6 +83,7 @@ public final class MapUpdate {
         files = new MapFiles(app);
         log = new MapLog(new File(files.home(), "versions.txt"));
         prefs = app.getSharedPreferences("map", Context.MODE_PRIVATE);
+        files.into = prefs.getString("into", "");         // the installer (post.sh) reads it too
         HandlerThread t = new HandlerThread("map", Process.THREAD_PRIORITY_LESS_FAVORABLE);       // the screen waits for this: at BACKGROUND it hardly gets any CPU when the car is busy. Long work is done by map-work
         t.start();
         h = new Handler(t.getLooper());
@@ -102,6 +106,17 @@ public final class MapUpdate {
                 case "mapStart": want(true); start(); break;
                 case "mapPause": want(false); stop = true; if (worker == null) set("paused"); break;
                 case "mapUsb": copy(); break;
+                case "mapInto":                   // the storage for new maps, "" for the one with more room
+                    files.into = arg; prefs.edit().putString("into", arg).commit();
+                    if (worker == null && problem.equals("space")) problem = "";
+                    tell(); break;
+                case "mapOther":                  // the chosen storage is full: put this one map into the other
+                    if (worker != null || region == null || !problem.equals("space") || other.isEmpty()) break;
+                    files.once = other;
+                    if (copied) copy(); else { want(true); start(); }
+                    if (worker == null) files.once = "";
+                    break;
+                case "mapMove": { Region r = Region.byId(app, arg); if (r != null) move(r); break; }
                 case "mapRegion": if (worker == null && Region.byId(app, arg) != null) { prefs.edit().putString("region", arg).commit(); want(false); pick(); tell(); } break;
                 case "mapGet":                    // choose a country on the drive screen and download it at once
                     if (worker != null || Region.byId(app, arg) == null) break;
@@ -279,7 +294,7 @@ public final class MapUpdate {
         if (worker != null) return;
         if (!wifi()) { set("waiting"); return; }
         final Region r = region;
-        problem = "";
+        problem = ""; copied = false;
         done = part().length();
         set("downloading");
         run(new Work() { @Override public String go() throws Exception {
@@ -295,14 +310,14 @@ public final class MapUpdate {
             prefs.edit().putString("etag." + r.id, header(a, "ETag")).commit();
             if (resumed && !files.fits(part.getParentFile(), size - done)) {
                 a.body.close();
-                if (files.room(size) == null) { lack = files.lack(size - done); problem = "space"; return "failed"; }
+                if (files.room(size) == null) return full(size, Math.min(files.lack(size), files.lack(part.getParentFile(), size - done)));
                 part.delete(); done = 0;                             // this folder has filled up, but the other one has room for the whole map
                 return go();
             }
             if (!resumed) {
                 part.delete();
                 File dir = files.room(size);
-                if (dir == null) { a.body.close(); lack = files.lack(size); problem = "space"; return "failed"; }
+                if (dir == null) { a.body.close(); return full(size, files.lack(size)); }
                 Log.i(TAG, "to " + dir + ", " + (dir.getUsableSpace() >> 20) + " MB free");
                 part = new File(dir, part.getName());
             }
@@ -331,27 +346,63 @@ public final class MapUpdate {
         } });
     }
 
+    /** There is no room for a map of this size. */
+    private String full(long size, long lack) { this.lack = lack; other = files.other(size); problem = "space"; return "failed"; }
+
+    /** Copies a whole file and tells the screen how far it is. Returns the checksum of what was read. */
+    private long write(File from, File to) throws IOException {
+        long told = 0; CRC32 sum = new CRC32();
+        try (InputStream in = new java.io.FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
+            byte[] b = new byte[1 << 18];
+            for (int n; (n = in.read(b)) > 0; ) { out.write(b, 0, n); sum.update(b, 0, n); done += n; long now = System.currentTimeMillis(); if (now - told > 1000) { told = now; tell(); } }
+            out.getFD().sync();
+        }
+        return sum.getValue();
+    }
+    private static long sum(File f) throws IOException {
+        CRC32 sum = new CRC32(); byte[] b = new byte[1 << 18];
+        try (InputStream in = new java.io.FileInputStream(f)) { for (int n; (n = in.read(b)) > 0; ) sum.update(b, 0, n); }
+        return sum.getValue();
+    }
+    /** Moves a map to the other storage. The old file is deleted only after the copy has been read back and is the same. */
+    private void move(final Region r) {
+        final File from = files.file(r), dir = files.across(r);
+        if (worker != null || from.length() == 0 || dir == null) return;
+        aim(r);
+        problem = ""; done = 0; total = from.length();
+        set("moving");
+        run(new Work() { @Override public String go() throws Exception {
+            File to = files.copyTo(r, from.length(), dir);
+            if (to == null) { lack = files.lack(dir, from.length()); other = ""; problem = "space"; return "failed"; }
+            try {
+                long read = write(from, to);
+                tell();                                              // everything is copied, now it is compared
+                if (to.length() != from.length() || sum(to) != read) throw new IOException("the copy differs");
+                tiles.replace(r, to);
+            } catch (IOException e) { to.delete(); problem = "move"; throw e; }
+            Log.i(TAG, "moved " + r.id + " to " + dir);
+            return "moved";
+        } });
+    }
+
     /** Copies the map from the USB drive. Works without Wi-Fi. */
     private void copy() {
         final Region r = region;
         final File from = files.usb(r);
         if (worker != null || from == null) return;
-        problem = ""; done = 0; total = from.length();
+        problem = ""; copied = true; done = 0; total = from.length();
         set("copying");
         run(new Work() { @Override public String go() throws Exception {
-            File to = files.copyTo(r, from.length());
-            if (to == null) { lack = files.lack(from.length()); problem = "space"; return "failed"; }
-            long told = 0;
-            try (InputStream in = new java.io.FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
-                byte[] b = new byte[1 << 18];
-                for (int n; (n = in.read(b)) > 0; ) { out.write(b, 0, n); done += n; long now = System.currentTimeMillis(); if (now - told > 1000) { told = now; tell(); } }
-                out.getFD().sync();
-            } catch (IOException e) { to.delete(); throw e; }
+            File to = files.copyTo(r, from.length(), null);
+            if (to == null) return full(from.length(), files.lack(from.length()));
+            try { write(from, to); } catch (IOException e) { to.delete(); throw e; }
             if (Region.header(to) == null) { to.delete(); throw new IOException("damaged"); }
             long[] head = Region.header(to);
             tiles.replace(r, to);
             prefs.edit().remove("gone." + r.id).commit();
             note(r, head, System.currentTimeMillis(), "usb");
+            want(false);
+            if (!fresh(r, head)) files.part(r).delete();             // the rest of a download is not needed any more
             done = 0; total = 0;
             return "idle";
         } });
@@ -370,7 +421,11 @@ public final class MapUpdate {
                 if (problem.isEmpty()) problem = "network";
             }
             final String end = next;
-            h.post(new Runnable() { @Override public void run() { worker = null; set(end); } });
+            h.post(new Runnable() { @Override public void run() {
+                worker = null; files.once = "";
+                if (!end.equals("moved")) { set(end); return; }
+                aim(region); pick(); network.run();                  // back to the map of this place, and to a download that had been paused
+            } });
         } };
         worker.start();
     }
@@ -426,7 +481,7 @@ public final class MapUpdate {
         if (l == null) return;
         try {
             if (region == null) {
-                l.onMap(new JSONObject().put("id", "").put("name", "").put("mb", 0).put("choices", new JSONArray()).put("held", held()).put("storages", storages()).put("state", "idle").put("problem", Recorder.get(app).where() == null ? "" : "place")
+                l.onMap(new JSONObject().put("id", "").put("name", "").put("mb", 0).put("choices", new JSONArray()).put("held", held()).put("storages", storages()).put("into", files.into).put("state", "idle").put("problem", Recorder.get(app).where() == null ? "" : "place")
                         .put("wifi", wifi()).put("metered", false).put("usb", false).put("done", 0).put("total", 0).toString());
                 return;
             }
@@ -434,8 +489,8 @@ public final class MapUpdate {
             JSONArray choices = new JSONArray();
             for (Region r : here()) choices.put(new JSONObject().put("id", r.id).put("name", r.name()).put("mb", r.mb));
             File stick = files.usb(region);
-            JSONObject o = version(region, own).put("lat", region.lat()).put("lon", region.lon()).put("choices", choices).put("held", held()).put("storages", storages()).put("state", state).put("problem", problem)
-                    .put("wifi", wifi()).put("metered", metered()).put("usb", stick != null && (own == null || Region.header(stick)[0] > own[0])).put("done", done).put("total", total).put("lack", lack);
+            JSONObject o = version(region, own).put("lat", region.lat()).put("lon", region.lon()).put("choices", choices).put("held", held()).put("storages", storages()).put("into", files.into).put("state", state).put("problem", problem)
+                    .put("wifi", wifi()).put("metered", metered()).put("usb", stick != null && (own == null || Region.header(stick)[0] > own[0])).put("done", done).put("total", total).put("lack", lack).put("other", problem.equals("space") ? other : "");
             l.onMap(o.toString());
         } catch (JSONException e) { throw new RuntimeException(e); }
     }

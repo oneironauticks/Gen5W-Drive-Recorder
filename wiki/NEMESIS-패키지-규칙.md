@@ -46,7 +46,7 @@ export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
 - `#!/system/bin/sh`로 시작하고, 차의 toolbox에 있는 명령만 씁니다.
 - `/system`을 고치지 않고, `remount`도 쓰지 않습니다.
 - `preun.sh`는 패키지를 업데이트할 때도, 지울 때도 실행됩니다. 패키지를 지우는 것이 확실할 때만 앱을 지우게 하세요.
-- 지도는 `/oem_data/<앱 ID>`와 `/data`의 앱 폴더에 나눠 두고, 새 지도는 자리가 더 많이 남은 쪽에 넣습니다. 이 판단은 `post.sh`와 `MapFiles.java`가 각자 하므로, 폴더나 남겨 둘 공간을 바꿀 때는 둘 다 고치세요. 안드로이드는 앱을 지울 때 `/oem_data/<앱 ID>`를 지우지 않아서 `preun.sh`가 지웁니다.
+- 지도는 `/oem_data/<앱 ID>`와 `/data`의 앱 폴더에 나눠 둡니다. 새 지도는 앱에서 고른 쪽에 넣고, 고르지 않았으면 자리가 더 많이 남은 쪽에 넣습니다. 앱은 고른 값을 `shared_prefs/map.xml`의 `into`에 저장하고, `post.sh`가 그 값을 읽습니다. 이 판단은 `post.sh`와 `MapFiles.java`가 각자 하므로, 폴더, 남겨 둘 공간, 설정 이름을 바꿀 때는 둘 다 고치세요. 안드로이드는 앱을 지울 때 `/oem_data/<앱 ID>`를 지우지 않아서 `preun.sh`가 지웁니다.
 
 ## 1.18.0의 설치 방식
 - `/storage/usb0`에 있는 USB만 봅니다. zip을 차에 복사한 다음 설치합니다.

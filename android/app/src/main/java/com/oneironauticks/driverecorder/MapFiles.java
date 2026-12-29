@@ -12,7 +12,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Where the map files are: one per country, named <country>.map, in one of two folders. A new map goes to the one with more room.
+ * Where the map files are: one per country, named <country>.map, in one of two folders. A new map goes to the storage chosen on the screen, or else to the one with more room.
  * big: /oem_data/<app ID>, a partition of 1 GiB that the stock software and NEMESIS share. Some cars may not let us use it.
  * home: maps/ in the app folder, on /data, 1 GiB that all apps share.
  * On a USB drive, <country>.map is in the top folder.
@@ -25,6 +25,8 @@ final class MapFiles {
     static String[] roots = { "/storage", "/mnt" };
     static File oem = new File("/oem_data");
     private final File home, big;
+    /** The storage chosen for new maps, "" for the one with more room. once = only for the next map, chosen when the first choice was full. */
+    volatile String into = "", once = "";
     MapFiles(Context c) { home = new File(c.getFilesDir(), "maps"); big = new File(oem, c.getPackageName()); }
 
     File home() { home.mkdirs(); return home; }
@@ -72,19 +74,31 @@ final class MapFiles {
         return (big.isDirectory() || big.mkdir()) && big.canWrite() ? free(big) - KEEP_BIG : Long.MIN_VALUE;
     }
     boolean fits(File dir, long size) { return spare(dir) >= size; }
-    /** The folder for a new file of this size: the one that has more room left. null if it does not fit there, and so not in the other one either. */
-    File room(long size) { File more = spare(big) > spare(home) ? big : home; return fits(more, size) ? more : null; }
+    /** The folder for new maps: the chosen one, or else the one that has more room left. A choice of /oem_data does not count in a car that does not let us use it. */
+    private File aim() {
+        String want = once.isEmpty() ? into : once; long b = spare(big);
+        return want.equals(HOME) || b == Long.MIN_VALUE ? home : want.equals(BIG) || b > spare(home) ? big : home;
+    }
+    private File across(File dir) { return dir.equals(big) ? home : big; }
+    /** The folder for a new file of this size. null if it does not fit there. */
+    File room(long size) { File d = aim(); return fits(d, size) ? d : null; }
+    /** The other storage, if a file of this size fits only there. Without a choice there is none: the one with more room was already tried. */
+    String other(long size) { File d = across(aim()); return fits(d, size) ? d.equals(big) ? BIG : HOME : ""; }
     /** How many bytes have to be freed before a file of this size fits. */
-    long lack(long size) { return size - Math.max(spare(big), spare(home)); }
+    long lack(long size) { return lack(aim(), size); }
+    long lack(File dir, long size) { return size - spare(dir); }
+    /** The folder this map can be moved to. null if this car has only one. */
+    File across(Region r) { File d = across(file(r).getParentFile()); return spare(d) == Long.MIN_VALUE ? null : d; }
 
     /** Turns a checked file into the map of this country. It stays in its folder, and an older map in the other folder is deleted. */
     void place(Region r, File fresh) throws IOException {
         File to = new File(fresh.getParentFile(), r.id + END);
         if (!fresh.renameTo(to)) throw new IOException("cannot replace");
-        new File(to.getParentFile().equals(big) ? home : big, r.id + END).delete();
+        new File(across(to.getParentFile()), r.id + END).delete();
     }
-    /** If the power went off inside place, both folders have a map of the same country: only the newer one stays. */
+    /** If the power went off inside place, both folders have a map of the same country: only the newer one stays. A copy that was cut off is deleted, unless it is so new that the installer may still be writing it. */
     void tidy() {
+        for (File d : new File[] { big, home }) for (String id : ids(d, USB)) { File f = new File(d, id + USB); if (System.currentTimeMillis() - f.lastModified() > 600000L) f.delete(); }
         Set<String> twice = ids(big);
         twice.retainAll(ids(home));
         for (String id : twice) {
@@ -93,12 +107,12 @@ final class MapFiles {
             (x == null || y != null && y[0] > x[0] ? a : b).delete();
         }
     }
-    /** An empty place to copy to from a USB drive. What an interrupted copy left behind is deleted first. null if there is no room. */
-    File copyTo(Region r, long size) {
+    /** An empty place to copy to, in this folder or, if dir is null, in the folder for new maps. What an interrupted copy left behind is deleted first. null if there is no room. */
+    File copyTo(Region r, long size, File dir) {
         String name = r.id + USB;
         new File(big, name).delete(); new File(home, name).delete();
-        File dir = room(size);
-        return dir == null ? null : new File(dir, name);
+        if (dir == null) dir = aim();
+        return fits(dir, size) ? new File(dir, name) : null;
     }
 
     private static List<File> usbDirs() {

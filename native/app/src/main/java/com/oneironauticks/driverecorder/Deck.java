@@ -258,6 +258,7 @@ final class Deck {
             Set<Long> m = new HashSet<>(list.marked); if (!m.remove(t.id)) m.add(t.id); mark(m); return;
         }
         if (name.startsWith("period")) { host.save("trend", String.valueOf(number)); trend.choose(number, now()); host.redraw(trend); return; }
+        if (name.startsWith("into")) { host.map("mapInto", number == 0 ? "" : atlas.storages[number - 1].name); return; }
         if (name.startsWith("kind")) { share.kind(number); return; }
         if (name.startsWith("text")) { legal.show(number); host.redraw(legal); return; }
         switch (name) {
@@ -279,6 +280,7 @@ final class Deck {
             case "close": if (share.t == null && !legal.open()) depot.shut(); share.shut(); legal.shut(); layout(); return;
             case "store": if (page != MAP) go(MAP); depot.show(); layout(); host.map("mapLook", ""); return;
             case "keep": if (depot.sure) { depot.sure = false; depot.lay(atlas); } else depot.clear(); host.redraw(depot); return;
+            case "move": if (depot.marked.size() != 1) return; { String id = depot.marked.iterator().next(); depot.clear(); host.map("mapMove", id); } host.redraw(depot); return;
             case "erase":
                 if (!depot.sure) { depot.sure = true; asked = System.nanoTime() / 1000000; depot.lay(atlas); host.redraw(depot); return; }
                 if (!calm()) return;

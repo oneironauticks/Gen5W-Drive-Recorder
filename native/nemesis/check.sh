@@ -115,6 +115,13 @@ run install --update $R/p.zip; ok "저장공간 두 곳: 새 지도는 /oem_data
 run install --update $R/p.zip; ok "저장공간 두 곳: /oem_data에 있는 지도도 다시 넣지 않는다" 'grep -q "kanto.map: already in the car" $L && [ ! -e $M/kanto.map ]'
 rm $M/taiwan.map; echo 470.9M > $R/free-big; run install --update $R/p.zip; ok "저장공간 두 곳: 남겨 둘 200 MB와 100 MB를 빼고 /data에 자리가 더 많으면 앱 폴더에" 'cmp -s $M/taiwan.map $USB/taiwan.map && [ ! -e $G/taiwan.map ]'
 rm $M/taiwan.map; echo 80M > $R/free; echo 201.9M > $R/free-big; run install --update $R/p.zip; ok "둘 다 모자라면 건너뛴다" '[ ! -e $M/taiwan.map ] && [ ! -e $G/taiwan.map ] && [ ! -e $G/taiwan.map.usb ] && grep -q "taiwan.map: not enough space" $L'
+# ---- the storage chosen in the app ----
+want() { mkdir -p $D/shared_prefs; printf '<map>\n    <string name="region">kanto</string>\n    <string name="into">%s</string>\n</map>\n' "$1" > $D/shared_prefs/map.xml; }
+echo 379.4M > $R/free; echo 900.0M > $R/free-big; rm $G/kanto.map; want /data; run install --update $R/p.zip; ok "앱에서 /data를 고르면 /oem_data에 자리가 더 많아도 앱 폴더에" 'cmp -s $M/kanto.map $USB/kanto.map && [ ! -e $G/kanto.map ]'
+rm $M/kanto.map; want $R/oem_data; echo 900.0M > $R/free; run install --update $R/p.zip; ok "앱에서 /oem_data를 고르면 /data에 자리가 더 많아도 /oem_data에" 'cmp -s $G/kanto.map $USB/kanto.map && [ ! -e $M/kanto.map ]'
+rm $G/kanto.map; echo 201.9M > $R/free-big; run install --update $R/p.zip; ok "고른 곳에 자리가 없으면 다른 쪽에 넣지 않고 건너뛴다" 'grep -q "kanto.map: not enough space" $L && [ ! -e $M/kanto.map ] && [ ! -e $G/kanto.map ]'
+want ""; run install --update $R/p.zip; ok "자동으로 되돌리면 자리가 더 많은 쪽에" 'cmp -s $M/kanto.map $USB/kanto.map && [ ! -e $G/kanto.map ]'
+mv $M/kanto.map $G/; echo 530.0M > $R/free-big; echo 379.4M > $R/free
 : > $R/calls; run uninstall $ID; rc=$?; ok "제거: /oem_data의 지도도 지워지고 다른 것은 그대로" '[ $rc = 0 ] && [ ! -e $G ] && [ -d $R/oem_data ]'
 mkdir $R/other; echo keep > $R/other/x; ln -s $R/other $G; echo 530.0M > $R/free-big; echo 379.4M > $R/free; : > $R/calls; run install $R/p.zip; ok "같은 이름의 링크가 있으면 따라가지 않고 앱 폴더에" 'cmp -s $M/kanto.map $USB/kanto.map && [ "$(ls $R/other)" = x ] && ! grep -q oem_data $R/calls'
 run uninstall $ID; ok "제거: 링크만 지우고 가리키던 곳은 그대로" '[ ! -L $G ] && [ -s $R/other/x ]'

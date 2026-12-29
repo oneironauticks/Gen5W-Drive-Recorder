@@ -14,7 +14,7 @@ The car has two storages for maps, and the app uses both:
 | `/data` | 1 GiB, shared by all apps | About 840 MB | 100 MB |
 | `/oem_data` | 1 GiB, shared with stock files and NEMESIS | About 530 MB | 200 MB |
 
-A new map goes to the storage with more room left. One map can't be split between the two. If neither has room, the app tells you how much to free up.
+A new map goes to the storage with more room left, unless you [choose one yourself](#choose-the-storage). One map can't be split between the two. If there is no room, the app tells you how much to free up.
 
 23 of the 401 maps are larger than 700 MB, for example Norway, England and California. They are in bold in the [map list](Map-list) and probably won't fit.
 
@@ -31,9 +31,26 @@ Press "Manage maps" to see every map in the car with its date, size and storage.
 - Deleting a map doesn't delete your recordings.
 - A deleted map doesn't download again by itself. Press "Get map" if you want it back.
 - "Unfinished" is a download that stopped partway. You can delete it like a map.
-- You can't delete a map while it is downloading.
+- You can't delete a map while it is being downloaded, copied or moved.
 
 If you have several maps, the app shows them all together, even if they are on different storages.
+
+## Choose the storage
+Under "Manage maps", "New maps go to" sets where the next map is stored:
+
+- "Auto" uses the storage with more room left. This is the default.
+- "/data" or "/oem_data" always uses that one, for Wi-Fi downloads and for maps from USB. The size shown there is the largest map that still fits.
+
+If the storage you chose is full, the app doesn't switch by itself. When the map fits on the other storage, a button such as "Use /data" appears on the Map screen. It stores only that map there, and your choice stays the same.
+
+An installation from USB with NEMESIS follows your choice too. It can't ask, so it skips a map that doesn't fit. Make room, then copy the map from USB in the app.
+
+To move a map you already have:
+
+1. Under "Manage maps", press the one map you want to move.
+2. Press "Move to /data" or "Move to /oem_data". On a narrow screen the button only says "Move".
+
+The app copies the map, compares the copy with the original, and only then deletes the original. If the power goes off in between, the map is still there. Moving needs room for the whole map on the other storage, but no Wi-Fi. If a car has only one usable storage, the choice and the button don't appear.
 
 ## Download in the car
 1. Connect the car to Wi-Fi.
