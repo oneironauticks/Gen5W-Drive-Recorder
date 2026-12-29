@@ -31,10 +31,11 @@ import java.util.List;
 /**
  * The drive recorder. Runs inside RecorderService, whatever the screen does. All work is done on the single thread "rec".
  *
- * Automatic: starts when the gear leaves P, ends after 10 minutes in P. If the car is turned on again within 10 minutes, the recording continues.
+ * Automatic: starts when the gear leaves P, ends when the ignition goes off.
  * Driving time counts only while the gear is R, N or D (Gear). If the gear cannot be read, or reads P while driving, movement starts the recording (5 km/h for 2 seconds) and time keeps counting.
  * Efficiency is distance / energy used, counted like the instrument cluster does (EnergyMeter). The cluster sends its own final number at the next ignition, and the finished drive takes it over (ask). Altitude follows the number of the stock navigation, and GPS if there is none (Height).
- * With "Include idling" on (idling), a drive lasts until the ignition goes off or a person ends it, however long the car stands in P, and all the energy counts. With it off, what was used in P does not count.
+ * That is with "Include idling" on (idling), as it is until a person turns it off: however long the car stands in P, the drive goes on, and all the energy counts.
+ * With it off, what was used in P does not count, and a drive ends after 10 minutes in P. If the car is turned on again within 10 minutes, the recording continues.
  * When GPS is lost (tunnel), the route continues with the position worked out by the car or with the cluster speed; when GPS is back it is corrected and learned from (Tunnel).
  * Coordinates are never logged.
  */
@@ -146,8 +147,8 @@ public final class Recorder implements LocationListener {
     /** The same, or while there is none yet the last position from before the ignition was off. null if there has never been one. */
     double[] kept() { String[] at = place().split(","); return at.length < 2 ? null : new double[] { Integer.parseInt(at[0]) / 1e6, Integer.parseInt(at[1]) / 1e6 }; }
     public boolean auto() { return !"0".equals(prefs.getString("auto", "1")); }
-    /** Whether a drive lasts until the ignition goes off, with all the standing in P */
-    public boolean idling() { return "1".equals(prefs.getString("idle", "0")); }
+    /** Whether a drive lasts until the ignition goes off, with all the standing in P. On until a person turns it off */
+    public boolean idling() { return !"0".equals(prefs.getString("idle", "1")); }
 
     /** Starts receiving positions. May be called several times. */
     public void start() {
