@@ -21,6 +21,10 @@ final class Words {
         else if (!v.gear && v.driving > 0) b.append(b.length() > 0 ? ", " : "").append(say("기어 정보 없음", "no gear signal"));
         return b.toString();
     }
+    /** The title over the efficiency of a past drive: the number of the cluster, or the one worked out here. t = null for this drive */
+    static String efficiency(Trip t) { return t == null || Double.isNaN(t.efficiency()) ? say("전비", "Efficiency") : t.car ? say("계기판 전비", "From cluster") : say("앱 계산 전비", "From app"); }
+    /** The same on the shared photo, where there is room and whoever gets it does not know the screen */
+    static String shared(Trip t) { return Lang.ko() || Double.isNaN(t.efficiency()) ? efficiency(t) : t.car ? "Efficiency (cluster)" : "Efficiency (app)"; }
     // ---- dates ----
     private static final String WEEK = "일월화수목금토"; private static final String[] DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }, MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     private static Calendar at(long ms) { Calendar c = Calendar.getInstance(); c.setTimeInMillis(ms); return c; }

@@ -85,7 +85,7 @@ final class Photo {
         s.text(c, Words.time(t.time()), x, MAP + 158, 84, Skin.BOLD, ink);
         s.text(c, Words.rests(t), PAD, MAP + 208, 32, Skin.PLAIN, dim);
         double eff = t.efficiency(); int n = energy ? 3 : 2, i = 0; float wide = (IN - 16f * (n - 1)) / n;
-        if (energy) tile(i++, wide, top, 0, Skin.EV, Words.say("전비", "Efficiency"), Double.isNaN(eff) ? "--" : Hud.fixed(eff, 1), "km/kWh");
+        if (energy) tile(i++, wide, top, 0, Skin.EV, Words.shared(t), Double.isNaN(eff) ? "--" : Hud.fixed(eff, 1), "km/kWh");
         tile(i++, wide, top, 1, Skin.GAUGE, Words.say("평균 속도", "Average"), String.valueOf(t.average()), "km/h"); tile(i, wide, top, 2, Skin.PEAK, Words.say("최고 속도", "Top speed"), String.valueOf(Trip.kmh(t.maxSpeed)), "km/h");
     }
     private void tile(int i, float wide, float y, int tone, String icon, String name, String value, String unit) {

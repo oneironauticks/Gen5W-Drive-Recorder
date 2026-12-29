@@ -16,7 +16,7 @@ import java.util.Set;
  */
 final class Vehicle {
     private static final long AGAIN = 10000;
-    private static final int ODO = 31, TRIP = 22, AVERAGE = 2, UNIT = 1, DIGIT = 48;
+    private static final int ODO = 31, TRIP = 22, RESET = 23, AVERAGE = 2, UNIT = 1, DIGIT = 48;
     private final Context app;
     private Object info, hev, bcm, record;
     private Method gearP, status, shown, lit, micom, home, drove, stood, mains, evse;
@@ -84,7 +84,7 @@ final class Vehicle {
         for (int i : EnergyMeter.FLAGS) raw.append(raw.length() == 0 ? " (" : " ").append(i).append('=').append(status(i));
         for (int i : EnergyMeter.POWER) raw.append(' ').append(i).append('=').append(status(i));
         // To compare: 31 = odometer x0.1 km, 22 = efficiency of the ignition before this one x0.1 (trip), 23 = it started over, 2 = average efficiency of the cluster x0.1, 1 and 48 = their unit (0 = km/kWh, 1 = kWh/100km, 2 and 3 = mi/kWh) and 1 = no decimals, start = odometer at ignition
-        for (int i : new int[] { ODO, TRIP, 23, 2, UNIT, DIGIT }) raw.append(' ').append(i).append('=').append(status(i));
+        for (int i : new int[] { ODO, TRIP, RESET, AVERAGE, UNIT, DIGIT }) raw.append(' ').append(i).append('=').append(status(i));
         return rule.report() + ", cluster " + says(read(bcm, shown)) + ", micom " + says(read(info, micom)) + ", gear " + (gear() == Gear.UNKNOWN ? "none" : gear() == Gear.WAITING ? "waiting" : gear() == Gear.P ? "ok P" : "ok not P")
                 + ", energy " + (status(EnergyMeter.FLAGS[EnergyMeter.CAPACITY]) < 0 ? "none" : ready.ok ? "ok" : "waiting") + raw + " start=" + startOdometer() + ")";
     }
@@ -107,8 +107,15 @@ final class Vehicle {
     double stood() { return read(record, stood); }
     /** The final efficiency the cluster gave the ignition before this one, x10 as sent. -1 if it cannot be read */
     int trip() { return status(TRIP); }
-    /** The same in km/kWh. NaN while the cluster has not sent it yet, 0 if there is none: the car did not move in that ignition (1023), or the cluster shows another unit */
-    double last() { int v = trip(); return v <= 0 ? Double.NaN : v >= 1023 || status(UNIT) != 0 || status(DIGIT) != 0 ? 0 : v / 10.0; }
+    /** The same in km/kWh, whatever unit the cluster shows. NaN while the cluster has not sent it yet, 0 if there is none (1023): the car did not move in that ignition. The stock history converts it in the same way */
+    double last() {
+        int v = trip(), unit = status(UNIT); double n = Math.min(v, 999) / (status(DIGIT) == 1 ? 1 : 10.0);
+        return v <= 0 ? Double.NaN : v >= 1023 || unit < 0 || unit > 3 ? 0 : unit == 1 ? 100 / n : unit > 1 ? n * 1.609344 : n;
+    }
+    /** Whether the cluster has begun a new count in this ignition. Only then is last() the final number of the one before */
+    boolean closed() { return status(RESET) == 1; }
+    /** Whether the cluster goes on with the count of the ignition before, as it does if the car was off only briefly. Before its values arrive, and with the ignition off, both are 0 */
+    boolean goesOn() { return trip() > 0 && status(RESET) == 0; }
     /** The average efficiency at the bottom of the cluster x10. Only for the log */
     int average() { return status(AVERAGE); }
     boolean hasEnergy() { return status != null; }

@@ -105,7 +105,9 @@ public final class Recorder implements LocationListener {
     private final ArrayDeque<int[]> rest = new ArrayDeque<>();        // energy values of the last 10 minutes standing in P, one per minute. At departure, they go into this drive as energy used in P
     private boolean justOn;                  // only at ignition is there anything before rest
     private boolean whole;                   // the car did not move in this ignition before this drive began: the cluster's number is about this drive
-    private String owed;                     // a finished drive the cluster still has to give its number: id, EnergyMeter.ups, odometer. null = none
+    private String owed;                     // a finished drive the cluster still has to give its number: id, EnergyMeter.ups, odometer. null = none. More than one id (1+2) if the cluster counts them as one
+    private String with = "";                // the drives (1+) the cluster goes on counting in this ignition: its next final number is about them and this one
+    private boolean mixed;                   // it goes on counting, but not after a drive that is known here: its next final number is not about this one alone
     private long askedAt; private int anew;  // when the car was last asked for it / how many times in a row the counters were smaller than at the end of that drive
     private volatile TripMeter.Fix lastFix;
     final Tunnel tunnel = new Tunnel();
@@ -338,7 +340,7 @@ public final class Recorder implements LocationListener {
         if (g == Gear.P || g == Gear.NOT_P) gearKnown = true;
         vehicle.warm();
         miles(clockAt != 0 && g != Gear.P && ms - fixAt > GONE_MS ? (now - clockAt) / 1000.0 : 0);
-        if (owed != null && now - askedAt >= ENERGY_MS) { askedAt = now; try { ask(); } catch (RuntimeException e) { Log.w(TAG, "last drive not settled", e); owed = null; } }
+        if (now - askedAt >= ENERGY_MS) { askedAt = now; try { if (owed != null) ask(); if (vehicle.trip() > 0) mixed = with.isEmpty() && vehicle.goesOn(); } catch (RuntimeException e) { Log.w(TAG, "last drive not settled", e); owed = null; with = ""; } }
         if (meter == null) {
             // from the moment the gear leaves P. Starts even without a position, as in an underground garage
             if (g == Gear.NOT_P && gear != Gear.NOT_P) hold = false;
@@ -386,26 +388,31 @@ public final class Recorder implements LocationListener {
      * The cluster counts from ignition on to ignition off and sends its final efficiency at the next ignition. Waits for that, and gives it to the last drive.
      * It counts as the next ignition only when the car's own counters have started over: a restart of the head unit alone also looks like one. The counter of the electronics also starts over when it is full, after hours: then the odometer at ignition is still from before that drive.
      * If the car was driven on after that drive, the number is not about it.
+     * If the car was off only briefly, the cluster goes on counting. Then the drives stay separate records, and the final number, which comes after the last of them, goes to all of them.
      */
     private void ask() {
         int[] raw = vehicle.energy(true); int now = EnergyMeter.ups(raw), at = vehicle.odometer();
         if (raw[EnergyMeter.CAPACITY] < 0 || now < 0 || at <= 0) return;
         String[] o = owed.split(","); int end = Integer.parseInt(o[2]), start = vehicle.startOdometer();
-        if (now < Integer.parseInt(o[1]) && !(start > 0 && start < end)) anew++; else if (anew < 2) { anew = 0; whole = false; }        // still the same ignition: the drive being recorded, if there is one, is not all of it
+        boolean on = (start > 0 && start <= at ? start : at) - end > 1, goes = !on && start >= end && vehicle.goesOn();
+        if (now < Integer.parseInt(o[1]) && !(start > 0 && start < end)) anew++;
+        else if (anew < 2) { anew = 0; if (vehicle.trip() > 0 && !goes) whole = false; }        // still the same ignition: the drive being recorded, if there is one, is not all of it
+        if (goes && with.isEmpty()) note("signals", "the cluster goes on counting after the last drive");
+        with = goes ? o[0] + "+" : "";
         if (anew < 2) return;
-        boolean on = (start > 0 && start <= at ? start : at) - end > 1; double eff = vehicle.last();
-        if (!on && Double.isNaN(eff)) return;        // not here yet
+        double eff = vehicle.last();
+        if (!on && (!vehicle.closed() || Double.isNaN(eff))) return;        // not here yet
         String s = null;
-        try { s = on ? "the car was driven on after the last drive, so the number of the cluster is not about it" : eff == 0 ? "the cluster has no efficiency for the last drive" : store.confirm(Long.parseLong(o[0]), eff); } catch (RuntimeException e) { unsaved(e); }
+        try { s = on ? "the car was driven on after the last drive, so the number of the cluster is not about it" : eff == 0 ? "the cluster has no efficiency for the last drive" : store.confirm(o[0], eff); } catch (RuntimeException e) { unsaved(e); }
         note("signals", s);
         if (owed.equals(prefs.getString("owed", ""))) prefs.edit().putString("owed", "").apply();
-        owed = null; anew = 0;
+        owed = null; with = ""; anew = 0;
         send("trips", "{\"changed\":" + wall() + "}");
     }
     /** The car's counters at the end of the drive before, as long as it is not known that they have started over since */
     private int before() { try { return owed == null || anew > 0 ? 0 : Integer.parseInt(owed.split(",")[1]); } catch (RuntimeException e) { return 0; } }
-    /** For ask(): only a drive with idling can equal the cluster, and only one that is all of this ignition. "" if this one is not */
-    private String owes() { return whole && idling() && id > 0 && odo > 0 && meter.distance >= TOO_SHORT ? id + "," + energy.ups + "," + odo : ""; }
+    /** For ask(): only a drive with idling can equal the cluster, and only one that is all of this ignition. "" if this one is not. The drives before it come along if the cluster counts them as one */
+    private String owes() { return whole && !mixed && idling() && id > 0 && odo > 0 && meter.distance >= TOO_SHORT ? with + id + "," + energy.ups + "," + odo : ""; }
 
     /** One line on this drive so far, with what the battery and the total output would give, to see which one is closest to the cluster. The two efficiencies the car sends go along, x10 as sent */
     private String compare() {
@@ -462,7 +469,8 @@ public final class Recorder implements LocationListener {
         String p = prefs.getString("energy", "");
         try { if (p.startsWith(id + ",")) energy.load(p.substring(p.indexOf(',') + 1)); } catch (RuntimeException e) { Log.w(TAG, "energy so far not read: " + e); }
         if (justOn && off > 0 && (Double.isNaN(energy.motor) || !p.startsWith(id + ","))) energy.sinceStart(0);
-        whole = owed != null && owed.startsWith(id + ","); if (whole) owed = null;
+        String mine = String.valueOf(id), all = owed == null ? "" : owed.split(",")[0]; whole = all.equals(mine) || all.endsWith("+" + mine);
+        if (whole) { with = all.substring(0, all.length() - mine.length()); owed = null; }
         if (off <= 0) gap((ms - o.stop) / 1000.0);
         if (justOn && off > 0) { home = meter.distance; early(); }
         justOn = false;
@@ -586,6 +594,7 @@ public final class Recorder implements LocationListener {
         boolean keep = byHand || meter.distance >= TOO_SHORT;
         if (keep) flush(false, stop); else try { store.delete(id); } catch (RuntimeException e) { unsaved(e); }
         if (keep && !owes().isEmpty()) { owed = owes(); anew = 0; prefs.edit().putString("owed", owed).apply(); }
+        with = "";
         signals("trip finished" + (byHand ? " by hand" : "") + (keep ? "" : ", not kept: under 300 m"));
         note("signals", "trip " + compare());
         meter = null; measured = idle.distance; energyAt = 0; id = -1; count = 0;

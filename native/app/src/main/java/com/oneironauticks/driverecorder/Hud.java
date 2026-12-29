@@ -173,7 +173,7 @@ abstract class Hud {
         Numbers(Skin s, Live v, Deck.Host host) { super(s, v); this.host = host; }
 
         @Override void paint(Canvas c) {
-            plate(c, 0, 0, (int) w, (int) h, "");
+            plate(c, 0, 0, (int) w, (int) h, Words.efficiency(past));
             Trip t = past != null ? past : v;
             if (slim()) { slim(c, t); return; }
             s.text(c, past != null ? Words.day(t.start) : Words.say("이번 주행", "Drive"), 28, 37, 20, Skin.MEDIUM, 0xffffffff);
@@ -260,12 +260,12 @@ abstract class Hud {
         @Override void stamp(Canvas c, float w, float h) {
             panel(c, w, h, TOP);
             if (slim()) {
-                s.box(c, 18, 180, w - 36, 62, 22, s.tone[0]); s.icon(c, Skin.EV, 32, 197, 28, 1.8f, s.toneIn[0]); s.text(c, Words.say("전비", "Efficiency"), 67, 218, 20, Skin.MEDIUM, s.toneIn[0]);
+                s.box(c, 18, 180, w - 36, 62, 22, s.tone[0]); s.icon(c, Skin.EV, 32, 197, 28, 1.8f, s.toneIn[0]); String name = Words.efficiency(past); s.text(c, name, 67, 218, Math.min(20, 20 * 106 / s.width(name, 20, Skin.MEDIUM)), Skin.MEDIUM, s.toneIn[0]);        // two digits and a decimal fit beside it
                 for (int i = 0; i < 2; i++) { float x = i == 0 ? 18 : w / 2 + 5; s.box(c, x, 250, w / 2 - 23, 78, 22, s.tone[1 + i]); s.text(c, i == 0 ? Words.say("평균 속도", "Average") : Words.say("최고 속도", "Top speed"), x + 14, 277, 19, Skin.MEDIUM, s.toneIn[1 + i]); }
                 return;
             }
             float one = (w - 60) / 3.16f;
-            tile(c, 0, 20, one * 1.16f, Words.say("전비", "Efficiency"), Skin.EV);
+            tile(c, 0, 20, one * 1.16f, Words.efficiency(past), Skin.EV);
             tile(c, 1, 30 + one * 1.16f, one, Words.say("평균 속도", "Average"), Skin.GAUGE);
             tile(c, 2, 40 + one * 2.16f, one, Words.say("최고 속도", "Top speed"), Skin.PEAK);
         }

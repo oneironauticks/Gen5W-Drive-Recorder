@@ -178,7 +178,8 @@ final class Deck {
         stale = false;
         host.ask("trips", String.valueOf(limit), new Answer<Trips.Book>() { @Override Trips.Book read(String t) { return Trips.Book.read(t); } @Override void got(Trips.Book b) {
             if (b.all == null) { stale = true; if (list.all != null) return; b.all = new Trip[0]; }       // if it could not be read, keep the list on the screen and read again the next time this screen is opened
-            List<Trip> a = new ArrayList<>(); for (Trip t : b.all) if (!going.containsKey(t.id)) a.add(list.picked != null && t.id == list.picked.id ? list.picked : t);       // a finished drive does not change. A route already received is not read again
+            Trip on = list.picked; List<Trip> a = new ArrayList<>(); for (Trip t : b.all) if (!going.containsKey(t.id)) a.add(on != null && t.id == on.id ? on : t);       // a route already received is not read again
+            for (Trip t : b.all) if (on != null && t.id == on.id && t.car && !on.car) { on.car = on.idle = true; on.used = t.used; host.redraw(numbers); host.redraw(tools); }       // the only thing that changes in a finished drive: the number of the cluster has come
             list.count = b.count - going.size(); list.bytes = b.bytes; fill(a);
         } });
         host.ask("usage", String.valueOf(now() - 740L * 86400000), new Answer<List<Slots.Use>>() { @Override List<Slots.Use> read(String t) { return Slots.uses(t); } @Override void got(List<Slots.Use> u) { trend.uses = u; if (page == TREND) count(); } });        // the past two years: the year view and the twelve months before it

@@ -15,6 +15,8 @@ class Trip {
     boolean gear;
     /** This drive lasts until the ignition goes off, with all the standing in P (Recorder.idling) */
     boolean idle;
+    /** The cluster has given its final efficiency for this drive (Recorder.ask), and used follows from it */
+    boolean car;
     double sec, distance, moving, driving, maxSpeed, climbed, descended, used = NONE, eff = NONE, regen = NONE, soc0 = NONE, soc = NONE;
     final double[] uses = new double[4];                   // drivetrain, climate, electronics, battery care (Wh)
 
@@ -25,7 +27,7 @@ class Trip {
 
     /** The numbers sent by the recorder. The signal of this drive and the saved record use the same names */
     final void numbers(JSONObject o) {
-        start = o.optLong("start"); gear = o.optInt("gear") == 1; idle = o.optString("method").equals("idle") || o.optString("method").equals("car");
+        start = o.optLong("start"); gear = o.optInt("gear") == 1; car = o.optString("method").equals("car"); idle = car || o.optString("method").equals("idle");
         distance = o.optDouble("distance", 0); moving = o.optDouble("moving", 0); driving = o.optDouble("driving", 0);
         maxSpeed = o.optDouble("maxSpeed", 0); climbed = o.optDouble("climbed", 0); descended = o.optDouble("descended", 0);
         used = o.optDouble("used", NONE); eff = o.optDouble("eff", NONE); regen = o.optDouble("regen", NONE); soc0 = o.optDouble("soc0", NONE); soc = o.optDouble("soc", NONE);

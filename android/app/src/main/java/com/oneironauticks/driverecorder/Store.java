@@ -94,17 +94,22 @@ final class Store extends SQLiteOpenHelper {
     }
     /**
      * Gives a finished drive the final efficiency of the cluster (Vehicle.last). The energy used follows from it, so that every screen shows the same number. Returns a line for the log with what was measured, or null if there is no such drive.
-     * If the two are far apart, the number belongs to something else and the drive stays as it was measured.
+     * ids = one drive, or several (1+2) the cluster counted as one: each of them gets the number. If it is far from what was measured over all of them, it belongs to something else and they stay as they are.
      */
-    String confirm(long id, double eff) {
-        SQLiteDatabase d = getWritableDatabase();
-        Cursor c = d.rawQuery("SELECT * FROM trip WHERE id = " + id + " AND open = 0 AND method = '" + Recorder.IDLE + "'", null);
+    String confirm(String ids, double eff) {
+        SQLiteDatabase d = getWritableDatabase(); String which = " WHERE open = 0 AND id IN (" + ids.replace('+', ',') + ")";
+        double m = 0, used = 0, left = 0, total = 0; int n = 0;
+        Cursor c = d.rawQuery("SELECT * FROM trip" + which, null);
         try {
-            if (!c.moveToFirst()) return null;
-            EnergyMeter e = energy(c); double m = real(c, 0), own = m / e.used; boolean fits = own > eff / 2 && own < eff * 2;
-            if (fits) { ContentValues v = new ContentValues(); v.put("used", m / eff); v.put("method", Recorder.CAR); d.update("trip", v, "id=" + id, null); }
-            return "the cluster gives the last drive " + eff + " km/kWh" + (fits ? "" : ", not taken") + ". Measured over " + Math.round(m) + " m: " + two(own) + " by the items (" + Math.round(e.used) + " Wh), " + two(m / (e.remain0 - e.remain)) + " by the battery, " + two(m / e.total) + " by the total output";
+            while (c.moveToNext()) {
+                if (!Recorder.IDLE.equals(c.getString(c.getColumnIndex("method")))) return null;
+                EnergyMeter e = energy(c); m += real(c, 0); used += e.used; left += e.remain0 - e.remain; total += e.total; n++;
+            }
         } finally { c.close(); }
+        if (n == 0) return null;
+        double own = m / used; boolean fits = own > eff / 2 && own < eff * 2;
+        if (fits) d.execSQL("UPDATE trip SET used = distance / " + eff + ", method = '" + Recorder.CAR + "'" + which);
+        return "the cluster gives the last " + (n > 1 ? n + " drives " : "drive ") + two(eff) + " km/kWh" + (fits ? "" : ", not taken") + ". Measured over " + Math.round(m) + " m: " + two(own) + " by the items (" + Math.round(used) + " Wh), " + two(m / left) + " by the battery, " + two(m / total) + " by the total output";
     }
     private static double two(double v) { return Math.round(v * 100) / 100.0; }
     /**
