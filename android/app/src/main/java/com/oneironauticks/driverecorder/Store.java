@@ -80,12 +80,34 @@ final class Store extends SQLiteOpenHelper {
             TripMeter m = o.meter = new TripMeter();
             m.distance = real(c, 0); m.moving = real(c, 1); m.maxSpeed = real(c, 2); m.climbed = real(c, 3); m.descended = real(c, 4); m.minAlt = real(c, 5); m.maxAlt = real(c, 6);
             m.gAccel = real(c, 7); m.gBrake = real(c, 8); m.gLeft = real(c, 9); m.gRight = real(c, 10); m.gMax = real(c, 11);
-            EnergyMeter e = o.energy = new EnergyMeter();
-            e.used = real(c, 13); e.total = real(c, 14); e.motor = real(c, 15); e.regen = real(c, 16); e.climate = real(c, 17); e.elec = real(c, 18); e.battery = real(c, 19);
-            e.remain0 = real(c, 20); e.remain = real(c, 21); e.soc0 = real(c, 22); e.soc = real(c, 23);
+            o.energy = energy(c);
             o.driving = real(c, 12);
             if (Double.isNaN(m.distance)) { o.meter = new TripMeter(); o.driving = 0; }
             return o;
+        } finally { c.close(); }
+    }
+    private static EnergyMeter energy(Cursor c) {
+        EnergyMeter e = new EnergyMeter();
+        e.used = real(c, 13); e.total = real(c, 14); e.motor = real(c, 15); e.regen = real(c, 16); e.climate = real(c, 17); e.elec = real(c, 18); e.battery = real(c, 19);
+        e.remain0 = real(c, 20); e.remain = real(c, 21); e.soc0 = real(c, 22); e.soc = real(c, 23);
+        return e;
+    }
+    /**
+     * Up to 1.0.4 the energy of a drive was distance / the efficiency the car sends, and that one does not move while driving (EnergyMeter). Works it out again from the battery values in the same record.
+     * A drive with idling that is already right stays as it is. If the items come to much more than the battery lost, it was charged on the way, which was not written down then: the items count.
+     */
+    void mend() {
+        SQLiteDatabase d = getWritableDatabase();
+        Cursor c = d.rawQuery("SELECT * FROM trip WHERE method IN ('cluster', '" + Recorder.IDLE + "') AND remain0 IS NOT NULL AND remain IS NOT NULL", null);
+        try {
+            while (c.moveToNext()) {
+                EnergyMeter e = energy(c); double was = e.used; boolean idle = Recorder.IDLE.equals(c.getString(c.getColumnIndex("method")));
+                e.count();
+                if (!idle && e.parts() - e.used > 1000) e.used = e.parts();
+                if (idle && Math.abs(e.used - was) < 200) continue;
+                ContentValues v = new ContentValues(); v.put("used", e.used); if (!idle) v.put("method", e.by);
+                d.update("trip", v, "id=" + c.getLong(c.getColumnIndex("id")), null);
+            }
         } finally { c.close(); }
     }
     private static double real(Cursor c, int i) { int k = c.getColumnIndex(METER[i]); return c.isNull(k) ? Double.NaN : c.getDouble(k); }

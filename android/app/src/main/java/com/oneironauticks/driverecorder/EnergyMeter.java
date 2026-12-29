@@ -13,6 +13,9 @@ package com.oneironauticks.driverecorder;
  * The energy used is the change in "energy left": it already includes regen and every loss, and it carries on across ignitions. But this car
  * sends it in jumps of 80 to 90 Wh (car log), so up to the first 2 kWh the gaps are filled with the sum of the 1 Wh items (motors + climate + electronics + battery).
  * If it cannot be read, the total output is used, and without that the battery %.
+ *
+ * This is also what the efficiency comes from: distance / energy used. The car sends an efficiency of its own (no. 22), but it stays the same during a whole drive
+ * and only changes around ignition (car log: 2.5 from the first to the last meter of 18.6 km, while the battery gave 5.2), so it is not used.
  */
 public final class EnergyMeter {
     public static final int REMAIN = 0, CAPACITY = 1, TOTAL = 2, MOTOR1 = 3, MOTOR2 = 4, REGEN1 = 5, REGEN2 = 6, CLIMATE = 7, ELEC = 8, HEATER = 9, COOLING = 10, SOC = 11;
@@ -42,8 +45,15 @@ public final class EnergyMeter {
     public double used = Double.NaN, total = Double.NaN, motor = Double.NaN, regen = Double.NaN, climate = Double.NaN, elec = Double.NaN, battery = Double.NaN;
     /** Energy left (Wh) and % at the start and now. What was charged on the way is added to remain0, so that it is saved along and never counts as less used. */
     public double remain0 = Double.NaN, remain = Double.NaN, soc0 = Double.NaN, soc = Double.NaN;
-    /** How used was worked out: "remain", "total", "soc", or "" if there is none. "cluster" if it was matched to the cluster efficiency (Dash) */
+    /** How used was worked out: "remain", "total", "soc", or "" if there is none */
     public String by = "";
+    /** Whether used also has what was used while standing in P (the switch "Include idling"). count() applies a change */
+    public boolean idling = true;
+    /** Energy used while standing in P (Wh), from the items. fed = the same while charging: it came from the charger and never left the battery */
+    public double stood, fed;
+    private double stoodAt, gained;                            // stood when this stop in P began / how much the energy left rose in this stop
+    private boolean still;                                     // it was in P at the last reading
+    private double cap = Double.NaN;
 
     /** Count from right after ignition: this car's counters go to 0 at ignition, so even the first value was used in this drive. Call before the first feed. */
     public void sinceStart() { zero = true; }
@@ -54,36 +64,46 @@ public final class EnergyMeter {
 
     /** raw = values read in the order of FLAGS (-1 if not read). parked = gear P. Called every 5 seconds, or every 0.4 seconds while the screen is visible. */
     public void feed(int[] raw, boolean parked) {
-        double cap = valid(raw[CAPACITY]) ? raw[CAPACITY] * 2.0 : Double.NaN;
+        cap = valid(raw[CAPACITY]) ? raw[CAPACITY] * 2.0 : Double.NaN;
         if (valid(raw[SOC]) && raw[SOC] <= 200) { soc = raw[SOC] / 2.0; if (Double.isNaN(soc0)) soc0 = soc; }
         double[] c = { mul(raw[TOTAL], 100), signed(raw[MOTOR1]), signed(raw[MOTOR2]), mul(raw[REGEN1], 1), mul(raw[REGEN2], 1), mul(raw[CLIMATE], 1), mul(one(raw[ELEC]), 10), mul(one(raw[HEATER]), 100), mul(raw[COOLING], 1) };
-        if (before == null) { before = new double[c.length]; java.util.Arrays.fill(before, Double.NaN); }
+        if (before == null) { before = new double[c.length]; java.util.Arrays.fill(before, Double.NaN); still = parked; stoodAt = stood; }
+        double was = parts();
         boolean less = false; for (int i = ONLY_UP; i < c.length; i++) if (c[i] < before[i]) less = true;
         if (less && !low) low = true;             // a value that never falls has fallen: the ignition was turned off and on so it started over, or one bad value came in. If it happens again next time, it did start over
         else {
             low = false; double[] d = new double[c.length]; for (int i = 0; i < d.length; i++) d[i] = grow(i, c[i], less);
             total = plus(total, d[0]); motor = plus(plus(motor, d[1]), d[2]); regen = plus(plus(regen, d[3]), d[4]); climate = plus(climate, d[5]); elec = plus(elec, d[6]); battery = plus(plus(battery, d[7]), d[8]);
+            double more = still ? Math.max(0, parts() - was) : 0; if (gained > STEP) fed += more; else stood += more;
         }
         if (valid(raw[REMAIN]) && raw[REMAIN] > 0) {
             double now = raw[REMAIN] * 2.0;
             if (Double.isNaN(cap) || now <= cap * 1.1) {
                 if (Double.isNaN(remain0)) remain0 = now + (zero ? parts() : 0);
-                else if (parked && now > remain + 40 || now > remain + JUMP) remain0 += now - remain;
+                else if (parked && now > remain + (still ? 40 : 200) || now > remain + JUMP) { remain0 += now - remain; gained += now - remain; if (gained > STEP) { fed += stood - stoodAt; stood = stoodAt; } }       // a single step up when P goes in is regen
                 remain = now;
             }
         }
 
-        if (!Double.isNaN(remain0)) { used = fine(remain0 - remain); by = "remain"; }
-        else if (!Double.isNaN(total)) { used = total; by = "total"; }
-        else if (!Double.isNaN(soc0) && !Double.isNaN(cap)) { used = (soc0 - soc) / 100 * cap; by = "soc"; }
+        if (!parked || !still) { stoodAt = stood; gained = 0; }
+        still = parked;
+        count();
+    }
+    /** Works out used from the counters. Only after a feed */
+    public void count() {
+        double p = idling ? 0 : stood;
+        if (!Double.isNaN(remain0)) { used = fine(remain0 - remain - p, parts() - fed - p); by = "remain"; }
+        else if (!Double.isNaN(total)) { used = total - p; by = "total"; }
+        else if (!Double.isNaN(soc0) && !Double.isNaN(cap)) { used = (soc0 - soc) / 100 * cap - p; by = "soc"; }
     }
 
     /** The less was used, the more the sum of the items counts. From 2 kWh on it is purely the change in energy left. If the two are far apart, the items are not trusted. */
-    private double fine(double used) {
-        double parts = Double.isNaN(motor) ? motor : parts(), near = Math.max(0, 1 - Math.abs(used) / FINE);
-        return Double.isNaN(parts) ? used : used + near * Math.max(-STEP, Math.min(STEP, parts - used));
+    private double fine(double used, double parts) {
+        double near = Math.max(0, 1 - Math.abs(used) / FINE);
+        return Double.isNaN(motor) ? used : used + near * Math.max(-STEP, Math.min(STEP, parts - used));
     }
-    private double parts() { return zero(motor) + zero(climate) + zero(elec) + zero(battery); }
+    /** Sum of the items: a little less than what leaves the battery, because losses are not in it */
+    double parts() { return zero(motor) + zero(climate) + zero(elec) + zero(battery); }
     private static double zero(double v) { return Double.isNaN(v) ? 0 : v; }
 
     private static final int ONLY_UP = 3;                       // from this one on the values never fall (total output and motors go down with regen)
