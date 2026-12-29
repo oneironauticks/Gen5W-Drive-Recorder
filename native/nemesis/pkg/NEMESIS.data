@@ -3,12 +3,13 @@ version=1.2
 id=com.oneironauticks.driverecorder
 name=Gen5W Drive Recorder
 type=application,service
-package-version=1.0.2
+package-version=1.0.3
 favicon=icon.png
 short-desc=Records your drives on a 3D map
 detailed-desc=Records where you drove and the electricity you used, on a map that turns with the car. Maps come over Wi-Fi or USB. Updating keeps the records; uninstalling deletes them.
-os=any
-models=any
+# The head units the app was tested on. NEMESIS compares os with ro.build.product (0000 where SW Info shows S5W_M) and models with the folder in /system/onebin; EV6 is there for people to read.
+os=CVEV.KOR.*.V040.001.261103
+models=EV6,cvev_kr
 postinstall=scripts/post.sh
 preuninstall=scripts/preun.sh
 

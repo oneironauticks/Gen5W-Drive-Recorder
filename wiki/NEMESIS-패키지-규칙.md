@@ -10,6 +10,8 @@
 ## 앱 ID
 다른 차에 맞게 고치거나 릴리즈와 따로 쓰고 싶다면 앱에 새 ID를 붙이세요. `native/nemesis/pkg/NEMESIS.data`의 `id` 줄만 고치면 됩니다. 앱과 USB에 넣는 파일 이름, 차에서 실행되는 스크립트가 모두 이 ID를 씁니다. ID는 `com.example.mydrive`처럼 영어 소문자 단어를 점으로 이어 만듭니다.
 
+다른 차에 쓸 앱이라면 같은 파일의 `os`와 `models`도 고치세요. 그대로 두면 NEMESIS가 호환되지 않는 패키지로 표시합니다.
+
 - ID는 **차에 처음 설치하기 전에** 정하세요. 나중에 바꾸면 차는 다른 앱으로 봅니다. 먼저 설치한 앱은 그대로 남고, 그 기록과 지도는 넘어오지 않습니다.
 - 이름도 함께 바꾸세요. 그대로 두면 차에 이름이 같은 앱이 두 개 보입니다. NEMESIS에는 같은 파일의 `name`이 나오고, 앱 목록에는 `native/app/src/main/res/values/strings.xml`의 `app`이 나옵니다.
 - 두 앱을 모두 설치하면 둘 다 주행을 기록하고, 지도도 각각 따로 저장합니다.
@@ -35,6 +37,8 @@ export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
 | `short-desc`, `changelog` | 64자까지. `changelog`에는 이번 버전에서 바뀐 점을 한 줄로 쓰고, 없어도 됩니다 |
 | `detailed-desc` | 256자까지 |
 | `favicon` | `icon.png`. NEMESIS Manager에 나오는 아이콘입니다. 빌드할 때 앱 아이콘 `native/app/src/main/res/drawable-hdpi/icon.png`(162 x 162)를 복사하므로 그 파일만 바꾸면 됩니다. 원본 그림은 `native/doc/icon.svg`입니다 |
+| `os` | 앱을 확인한 펌웨어. NEMESIS가 `ro.build.product`와 비교하는데, 이 값에는 SW 정보의 `S5W_M` 자리에 `0000`이 들어 있으므로 그 자리에 `*`를 씁니다. 여러 개면 쉼표로 잇습니다 |
+| `models` | 차종. NEMESIS가 `/system/onebin`에 있는 차 폴더의 이름(`cvev_kr` 등)과 비교합니다. `EV6`는 사람이 알아보라고 적은 것입니다 |
 | `depends` | 쓰지 않습니다. `[setting.N]`처럼 1.18.0에 새로 생긴 기능을 쓰게 되면 `usb-handler@>=1.18.0`을 넣습니다 |
 | `[app.N]`의 `package`, `component` | **쓰지 않습니다.** 넣으면 업데이트할 때마다 앱을 지웠다가 다시 설치해서 주행 기록이 사라집니다 |
 

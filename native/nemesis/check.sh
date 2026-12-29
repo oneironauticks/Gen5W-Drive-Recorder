@@ -9,8 +9,16 @@ mkdir -p $R/src/sys $B $R/data/data $R/data/system $R/data/local/tmp $R/storage/
 for f in pkg util ini meta zip svc db md5; do sed -e "s#\"/data#\"$R/data#g; s#/system/bin/#$B/#g; s#\"/proc#\"$R/proc#g; s#\"/storage#\"$R/storage#g; s#\"/system/onebin#\"$R/system/onebin#g" "$N/$f.c" > $R/src/$f.c; done
 sed -e "s#\"/data#\"$R/data#g; s#^\#define NEMESIS_PATH .*#\#define NEMESIS_PATH \"$B\"#" "$N/nemesis.h" > $R/src/nemesis.h
 cat > $R/src/sys/system_properties.h <<'C'
+#include <stdlib.h>
+#include <string.h>
 #define PROP_VALUE_MAX 92
-static int __system_property_get(const char *k, char *v) { v[0] = '1'; v[1] = 0; return 1; }
+/* what the tested car answers. OS and CAR stand in for another one */
+static int __system_property_get(const char *k, char *v) {
+    const char *s = "1";
+    if (!strcmp(k, "ro.build.product")) s = getenv("OS") ? getenv("OS") : "CVEV.KOR.0000.V040.001.261103";
+    if (!strcmp(k, "ro.mobis.targetdir")) s = getenv("CAR") ? getenv("CAR") : "/system/onebin/cvev_kr";
+    strcpy(v, s); return strlen(v);
+}
 static int __system_property_set(const char *k, const char *v) { return 0; }
 C
 # features our package does not use: LivePatch, settings. The queue calls the installer with the same command line, so it is called directly here
@@ -46,6 +54,7 @@ int main(int c, char **v) {
     FILE *f = fopen("$R/proc/parent", "w"); int i; for (i = 0; i < c; i++) fwrite(v[i], 1, strlen(v[i]) + 1, f); fclose(f);
     if (!strcmp(v[1], "install")) return cmd_install(c - 2, v + 2);
     if (!strcmp(v[1], "uninstall")) return cmd_uninstall(c - 2, v + 2);
+    if (!strcmp(v[1], "compat")) return cmd_compat(v[2]);
     return cmd_pkg_launch(v[2]);
 }
 C
@@ -76,6 +85,11 @@ USB=$R/storage/usb0; D=$R/data/data/$ID; M=$D/files/maps; T=$D/databases/trips; 
 mkdir -p ${L%/*}; fake $USB/kanto.map; fake $USB/taiwan.map
 bad=0; ok() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
 run() { mkdir -p ${L%/*}; : > $L; $R/nemesis "$@" > $R/out 2>&1; }; echo 379.4M > $R/free
+run compat $R/p.zip; ok "호환 표시: 우리 차와 펌웨어는 맞음" 'grep -qx compat=full $R/out'
+OS=CVEV.KOR.S5W_M.V040.001.261103 run compat $R/p.zip; ok "호환 표시: SW 정보에 보이는 이름으로도 맞음" 'grep -qx compat=full $R/out'
+OS=CVEV.KOR.0000.V041.001.270401 run compat $R/p.zip; ok "호환 표시: 같은 차의 다른 펌웨어는 일부만 맞음" 'grep -qx compat=partial $R/out'
+rc=0; OS=OTHER.EUR.0000.V040.001.261103 CAR=/system/onebin/other_eu run install $R/p.zip || rc=$?; ok "호환 표시: 다른 차에서는 묻기 전에 설치하지 않는다" '[ $rc = 20 ] && grep -q "not marked compatible" $R/out && [ ! -d $D ]'
+rc=0; OS=OTHER.EUR.0000.V040.001.261103 CAR=/system/onebin/other_eu run install --accept-risk $R/p.zip || rc=$?; ok "호환 표시: 그래도 설치하겠다고 하면 다른 차에도 들어간다" '[ $rc = 0 ] && [ -d $D ]'; run uninstall $ID
 run install $R/p.zip; rc=$?
 ok "설치: 성공" '[ $rc = 0 ]'
 ok "설치: USB의 지도를 넣고 주인은 앱" 'cmp -s $M/kanto.map $USB/kanto.map && cmp -s $M/taiwan.map $USB/taiwan.map && grep -q "chown 10057:10057 $M/taiwan.map" $R/calls && [ ! -e $M/taiwan.map.usb ]'

@@ -10,6 +10,8 @@ Edit only the `package-version` line in `native/nemesis/pkg/NEMESIS.data`. The a
 ## App ID
 If you adapt the app for another car, or want to keep your build separate from the releases, give it its own ID. Edit only the `id` line in `native/nemesis/pkg/NEMESIS.data`. The app, the file name on the USB drive and the scripts in the car all take the ID from there. It is made of lowercase words joined by dots, such as `com.example.mydrive`.
 
+For another car, change `os` and `models` in the same file too. Otherwise NEMESIS shows the package as not compatible.
+
 - Choose the ID **before you install the app in the car for the first time.** If you change it later, the car sees a different app. The old one stays installed, and its recordings and maps don't carry over.
 - Change the name too, or the car will show two apps with the same name. NEMESIS shows the `name` from the same file. The app list shows `app` from `native/app/src/main/res/values/strings.xml`.
 - If you install both apps, both of them record, and each keeps its own maps.
@@ -35,6 +37,8 @@ These rules apply to `native/nemesis/pkg/NEMESIS.data`:
 | `short-desc`, `changelog` | Up to 64 characters. `changelog` is an optional line about what changed in this version |
 | `detailed-desc` | Up to 256 characters |
 | `favicon` | `icon.png`, the icon in NEMESIS Manager. The build copies it from the app's own icon, `native/app/src/main/res/drawable-hdpi/icon.png` (162 x 162), so replace only that file. The drawing is `native/doc/icon.svg` |
+| `os` | The firmware the app was tested on. NEMESIS compares it with `ro.build.product`, which has `0000` where SW Info shows `S5W_M`, so write `*` there. Separate several with commas |
+| `models` | The car. NEMESIS compares it with the name of the car's folder in `/system/onebin`, such as `cvev_kr`. `EV6` is only there for people to read |
 | `depends` | Leave it out. If you start using something new in 1.18.0, such as `[setting.N]`, write `usb-handler@>=1.18.0` |
 | `package`, `component` in `[app.N]` | **Leave them out.** Otherwise every update uninstalls the app first and the recordings are lost |
 

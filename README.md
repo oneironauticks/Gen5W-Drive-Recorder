@@ -50,6 +50,8 @@ The app has day and night screens and works in English and Korean. When you open
 
 The app hasn't been tested on any other chip or firmware. New ones are added here once they are confirmed. You can find your firmware version in the car under General Settings > SW Info. NEMESIS supports only head units with `S5W_M` in the version, so `S5W_L` won't work.
 
+The app is marked as compatible only with the head units in this table. On any other car, NEMESIS warns you about that and asks whether to install it anyway. On a Korean EV6 with different firmware, the package is shown in yellow.
+
 ## Installation
 1. Download these files from the [latest release](../../releases/latest).
    - `NEMESIS.data`
