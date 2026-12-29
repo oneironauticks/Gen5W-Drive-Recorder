@@ -9,7 +9,7 @@ package com.oneironauticks.driverecorder;
  * If the ignition is turned on twice within one drive (a short stop), the cluster starts again from 0, so each part is worked out on its own and added up.
  *
  * Whenever the cluster sends a value, that value is used, even if the recording started midway or our own measurement is far off.
- * Our own measurement (EnergyMeter) is only used for the energy while the cluster has not sent a value yet, and while it is stuck at 99.9.
+ * Our own measurement (EnergyMeter) is only used while the cluster has not sent a value yet (for the energy and the efficiency on the screen), and for the energy while it is stuck at 99.9.
  */
 public final class Dash {
     /** no efficiency yet: right after ignition */
@@ -44,7 +44,7 @@ public final class Dash {
     }
     /** Keep the cluster value and refresh only the energy we measured (Wh): it is measured more often while the screen is visible */
     public void own(double own) { this.own = own; }
-    /** The energy we measured (Wh), whatever the cluster says. NaN if there is none */
+    /** The energy we measured (Wh), whatever the cluster says. NaN if there is none. Only for the log */
     public double own() { return own; }
     /** A new part begins. While our own measurement has not started, a part of a few hundred meters counts as nothing used: otherwise the whole drive would stay unknown. */
     private void leg(double distance) { double u = used(distance); if (!Double.isNaN(u) || distance - at > 300) base = u; at = distance; own0 = Double.isNaN(own) ? 0 : own; raw = -1; }

@@ -19,7 +19,7 @@ final class Vehicle {
     private static final int ODO = 31, TRIP = 22, AVERAGE = 2, UNIT = 1, DIGIT = 48;
     private final Context app;
     private Object info, hev, bcm, record;
-    private Method gearP, status, shown, micom, home, drove, stood, mains, evse;
+    private Method gearP, status, shown, lit, micom, home, drove, stood, mains, evse;
     private final Set<String> told = new HashSet<>(), absent = new HashSet<>();        // log each thing only once / classes this car does not have
     private long triedAt;
     private final EnergyMeter.Ready ready = new EnergyMeter.Ready();
@@ -37,7 +37,7 @@ final class Vehicle {
     private void connect() {
         triedAt = SystemClock.elapsedRealtime();
         if (info == null && (info = make("com.hkmc.micom.VehicleInfoManager")) != null) { gearP = method(info, "getGearPStatus"); micom = method(info, "getVehicleSpeed"); }
-        if (bcm == null && (bcm = make("com.hkmc.bcm.BCMManager")) != null) shown = method(bcm, "getSpeed_KMHUnit");
+        if (bcm == null && (bcm = make("com.hkmc.bcm.BCMManager")) != null) { shown = method(bcm, "getSpeed_KMHUnit"); lit = method(bcm, "getIGNStatus"); }
         if (hev == null && (hev = make("com.hkmc.hev.HEVManager")) != null) status = method(hev, "getHEVStatus", int.class);
         // counted by the stock telematics at every ignition. It starts before us, so it fills in the time before the app was running
         if (record == null && (record = make("com.hkmc.telematics.hscan.tm_interface.TM_HSCANAdapter")) != null) { home = method(record, "getStartOdometer", byte.class); drove = method(record, "getCarInfoEnginDriveTime"); stood = method(record, "getCarInfoEnginIdleTime"); mains = method(record, "getCCM_EvseMainsPwr"); evse = method(record, "getVCMS_EvsePwrDis"); }
@@ -96,6 +96,8 @@ final class Vehicle {
     }
     private int status(int flag) { double v = read(hev, status, flag); return Double.isNaN(v) ? -1 : (int) v; }
 
+    /** Whether the ignition is on: 1 or 0, -1 if it cannot be read. One of the two stock services always answers "off", so 0 only means something after a 1. Each call leaves a line in the car's log */
+    int ignition() { if (lit != null) try { return Boolean.TRUE.equals(lit.invoke(bcm)) ? 1 : 0; } catch (Throwable e) { say("getIGNStatus failed", e); } return -1; }
     /** Odometer, in steps of 100 m. -1 if it cannot be read */
     int odometer() { return status(ODO); }
     /** Odometer when the ignition was last turned on, in steps of 100 m. -1 if it cannot be read */

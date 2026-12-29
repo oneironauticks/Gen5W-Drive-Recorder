@@ -13,7 +13,7 @@ class Trip {
 
     long id = -1, start, stop;
     boolean gear;
-    /** Idling counts in the energy and the efficiency of this drive (Recorder.idling) */
+    /** This drive lasts until the ignition goes off, with all the standing in P (Recorder.idling) */
     boolean idle;
     double sec, distance, moving, driving, maxSpeed, climbed, descended, used = NONE, eff = NONE, regen = NONE, soc0 = NONE, soc = NONE;
     final double[] uses = new double[4];                   // drivetrain, climate, electronics, battery care (Wh)
@@ -69,7 +69,8 @@ class Trip {
     double time() { return gear || driving > 0 ? driving : sec; }
     static int kmh(double ms) { return (int) Math.floor(ms * 3.6 + 0.03); }
     int average() { return driving > 0 ? (int) Math.round(distance / driving * 3.6) : 0; }
-    /** km/kWh. This drive: the number the cluster shows (eff). History: distance / energy used. NONE while it is too short or hardly any energy was used, because it means nothing then */
-    double efficiency() { return Double.isNaN(eff) ? efficiency(distance, used) : eff; }
+    /** km/kWh. This drive: the number the recorder sends (eff). History: distance / energy used, also for a short drive, so that it is the number seen while driving. NONE if hardly any energy was used */
+    double efficiency() { return !Double.isNaN(eff) ? eff : used > 20 ? Math.min(99.9, distance / used) : NONE; }
+    /** The same for the drives of a day or a month (trend). NONE if they are too short together, because it means nothing then */
     static double efficiency(double m, double wh) { return wh > 20 && m >= 500 ? Math.min(99, m / wh) : NONE; }
 }
