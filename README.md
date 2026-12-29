@@ -10,7 +10,7 @@ Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly o
 
 ### Drive
 - Draws your route on the map, colored by speed.
-- Shows distance, time, average and top speed, efficiency and altitude. The efficiency is the same number you see on the instrument cluster. Right after you set off, before the car sends that number, the app works it out from the distance and the energy used.
+- Shows distance, time, average and top speed, efficiency and altitude. The efficiency is the same number you see on the instrument cluster. Right after you set off, before the car sends that number, the app works it out from the distance and the energy used. It does the same when you end a recording and start a new one without turning the car off, because the car's number still includes the earlier drive.
 - Shows how much power the car is using right now, split into drive, climate, devices and battery care. While the car is charging, it shows the charging power.
 - Starts recording when you drive off, and ends the drive once you have been parked for more than 10 minutes. If you would rather do this yourself, turn off Auto start.
 - Turn on Include idling to keep one recording going until you turn the car off, however long you wait in P. This helps if you drive a taxi and spend a lot of time waiting. The efficiency is still the number the car sends. With the switch off, recording ends after 10 minutes in P.
