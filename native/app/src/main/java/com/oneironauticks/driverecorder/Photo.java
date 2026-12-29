@@ -33,8 +33,8 @@ final class Photo {
         s.right(c, "© OpenStreetMap", W - 20, MAP - 20, 24, Skin.PLAIN, dim);
         numbers(t, energy, top); if (energy) energy(t, power + 48);
         if (hills) {
-            s.text(c, Words.say("고도", "Altitude"), PAD, hill + 44, 34, Skin.PLAIN, dim); long up = Math.round(t.climbed), down = Math.round(t.descended);
-            s.right(c, Words.say("오르막 " + up + " m, 내리막 " + down + " m", "Up " + up + " m, down " + down + " m"), W - PAD, hill + 44, 34, Skin.PLAIN, dim);
+            s.text(c, Words.say("고도", "Altitude"), PAD, hill + 44, 34, Skin.PLAIN, dim); long up = Units.now.high(t.climbed), down = Units.now.high(t.descended); String m = " " + Units.now.high;
+            s.right(c, Words.say("오르막 " + up + m + ", 내리막 " + down + m, "Up " + up + m + ", down " + down + m), W - PAD, hill + 44, 34, Skin.PLAIN, dim);
             c.save(); c.translate(0, hill + 60); c.scale(ZOOM, ZOOM); Hud.heights(c, s, W / ZOOM, 240 / ZOOM, t.t, alt, t.v, first, last, true); c.restore();
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream(400000); b.compress(Bitmap.CompressFormat.JPEG, 88, out); jpg = out.toByteArray();
@@ -66,27 +66,26 @@ final class Photo {
         Paint q = s.p; q.setShader(null); q.setStyle(Paint.Style.STROKE); q.setStrokeCap(Paint.Cap.ROUND); q.setStrokeJoin(Paint.Join.ROUND);
         Path line = new Path(); for (int g = 0; g < parts.length; g += 2) { line.moveTo(x[parts[g] - from], y[parts[g] - from]); for (int i = parts[g] - from + 1; i < parts[g + 1] - from; i++) line.lineTo(x[i], y[i]); } q.setStrokeWidth(14); q.setColor(s.night ? 0xff0f1217 : 0xffffffff); c.drawPath(line, q);
         q.setStrokeWidth(8);
-        for (int g = 0; g < parts.length; g += 2) for (int i = parts[g] - from + 1, end = parts[g + 1] - from; i < end; ) { int band = band(t.v[from + i]); Path run = new Path(); run.moveTo(x[i - 1], y[i - 1]); while (i < end && band(t.v[from + i]) == band) { run.lineTo(x[i], y[i]); i++; } q.setColor(s.speeds[band]); c.drawPath(run, q); }
+        for (int g = 0; g < parts.length; g += 2) for (int i = parts[g] - from + 1, end = parts[g + 1] - from; i < end; ) { int band = Units.now.band(t.v[from + i]); Path run = new Path(); run.moveTo(x[i - 1], y[i - 1]); while (i < end && Units.now.band(t.v[from + i]) == band) { run.lineTo(x[i], y[i]); i++; } q.setColor(s.speeds[band]); c.drawPath(run, q); }
         q.setStyle(Paint.Style.FILL); if (marks) { s.end(c, x[0], y[0], true); s.end(c, x[m - 1], y[m - 1], false); }
 
-        double metre = size / ZOOM * Math.cosh(Math.PI * (1 - 2 * (top + MAP / 2.0) / size)) / 40075017; int far = 20; for (int k : new int[] { 200000, 100000, 50000, 20000, 10000, 5000, 3000, 2000, 1000, 500, 200, 100, 50, 20 }) if (k * metre <= 155) { far = k; break; }
+        double metre = size / ZOOM * Math.cosh(Math.PI * (1 - 2 * (top + MAP / 2.0) / size)) / 40075017, far = Units.now.ruler(metre, 155);
         float low = MAP / ZOOM - 26, end = 24 + (float) (far * metre); int grey = s.night ? 0xcce6edf3 : 0xcc1b2127; Path bar = new Path(); bar.moveTo(24, low - 8); bar.lineTo(24, low); bar.lineTo(end, low); bar.lineTo(end, low - 8);
-        q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(2); q.setColor(grey); c.drawPath(bar, q); s.text(c, far >= 1000 ? far / 1000 + " km" : far + " m", 24, low - 18, 18, Skin.PLAIN, grey);
+        q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(2); q.setColor(grey); c.drawPath(bar, q); s.text(c, Units.now.scale(far), 24, low - 18, 18, Skin.PLAIN, grey);
         c.restore();
     }
-    private static int band(float kmh) { return Math.max(0, Math.min(4, (int) (kmh / 30))); }
 
     private void numbers(Trip t, boolean energy, float top) {
         s.text(c, Words.full(t.start) + " " + Words.clock(t.start) + " ~ " + Words.clock(t.stop), PAD, MAP + 60, 34, Skin.PLAIN, dim);
         float x = W - PAD;
-        for (int i = 4; i >= 0; i--) { String n = i * 30 + (i == 4 ? "+" : ""); s.right(c, n, x, MAP + 58, 26, Skin.PLAIN, dim); x -= s.width(n, 26, Skin.PLAIN) + 44; s.box(c, x, MAP + 45, 34, 8, 0, s.speeds[i]); x -= 22; }       // speed colors
-        s.right(c, "km/h", x, MAP + 58, 26, Skin.PLAIN, dim);
-        x = s.text(c, Hud.km(t.distance), PAD, MAP + 158, 84, Skin.BOLD, ink) + 12; x = s.text(c, "km", x, MAP + 158, 36, Skin.PLAIN, dim) + 64;
+        for (int i = 4; i >= 0; i--) { String n = i * Units.now.step() + (i == 4 ? "+" : ""); s.right(c, n, x, MAP + 58, 26, Skin.PLAIN, dim); x -= s.width(n, 26, Skin.PLAIN) + 44; s.box(c, x, MAP + 45, 34, 8, 0, s.speeds[i]); x -= 22; }       // speed colors
+        s.right(c, Units.now.speed, x, MAP + 58, 26, Skin.PLAIN, dim);
+        x = s.text(c, Hud.far(t.distance), PAD, MAP + 158, 84, Skin.BOLD, ink) + 12; x = s.text(c, Units.now.far, x, MAP + 158, 36, Skin.PLAIN, dim) + 64;
         s.text(c, Words.time(t.time()), x, MAP + 158, 84, Skin.BOLD, ink);
         s.text(c, Words.rests(t), PAD, MAP + 208, 32, Skin.PLAIN, dim);
-        double eff = t.efficiency(); int n = energy ? 3 : 2, i = 0; float wide = (IN - 16f * (n - 1)) / n;
-        if (energy) tile(i++, wide, top, 0, Skin.EV, Words.shared(t), Double.isNaN(eff) ? "--" : Hud.fixed(eff, 1), "km/kWh");
-        tile(i++, wide, top, 1, Skin.GAUGE, Words.say("평균 속도", "Average"), String.valueOf(t.average()), "km/h"); tile(i, wide, top, 2, Skin.PEAK, Words.say("최고 속도", "Top speed"), String.valueOf(Trip.kmh(t.maxSpeed)), "km/h");
+        int n = energy ? 3 : 2, i = 0; float wide = (IN - 16f * (n - 1)) / n;
+        if (energy) tile(i++, wide, top, 0, Skin.EV, Words.shared(t), Hud.eff(t), Units.now.eff);
+        tile(i++, wide, top, 1, Skin.GAUGE, Words.say("평균 속도", "Average"), String.valueOf(t.average()), Units.now.speed); tile(i, wide, top, 2, Skin.PEAK, Words.say("최고 속도", "Top speed"), String.valueOf(t.top()), Units.now.speed);
     }
     private void tile(int i, float wide, float y, int tone, String icon, String name, String value, String unit) {
         float x = PAD + i * (wide + 16); int on = s.toneIn[tone]; s.box(c, x, y, wide, 146, 32, s.tone[tone]); s.icon(c, icon, x + 24, y + 18, 42, 1.8f, on); s.text(c, name, x + 76, y + 51, 32, Skin.MEDIUM, on);

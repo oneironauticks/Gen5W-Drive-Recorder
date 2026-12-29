@@ -47,9 +47,10 @@ final class Words {
     // ---- efficiency ----
     static String[] periods() { return Lang.ko() ? new String[] { "주간", "월간", "연간" } : new String[] { "Week", "Month", "Year" }; }
     static String span(int period) { return Lang.ko() ? new String[] { "7일", "30일", "12달" }[period] : new String[] { "7 days", "30 days", "12 months" }[period]; }
-    /** by = in steps of 0.1 km/kWh */
+    /** by = in steps of 0.1 of the unit shown. With kWh/100km a higher number is not better, so it says more or less used */
     static String than(int period, long by) {
         String s = span(period), n = Hud.fixed(Math.abs(by) / 10.0, 1);
+        if (by != 0 && Units.now == Units.PER_100) return say("그 전 " + s + "보다 " + n + (by > 0 ? " 더 씀" : " 덜 씀"), n + (by > 0 ? " more" : " less") + " than previous " + s);
         return by == 0 ? say("그 전 " + s + "과 같음", "Same as the previous " + s) : say("그 전 " + s + "보다 " + n + (by > 0 ? " 높음" : " 낮음"), n + (by > 0 ? " above" : " below") + " previous " + s);
     }
 

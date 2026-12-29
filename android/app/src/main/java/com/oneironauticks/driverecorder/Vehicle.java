@@ -107,16 +107,21 @@ final class Vehicle {
     double stood() { return read(record, stood); }
     /** The final efficiency the cluster gave the ignition before this one, x10 as sent. -1 if it cannot be read */
     int trip() { return status(TRIP); }
-    /** The same in km/kWh, whatever unit the cluster shows. NaN while the cluster has not sent it yet, 0 if there is none (1023): the car did not move in that ignition. The stock history converts it in the same way */
+    /** The same in km/kWh, whatever unit the cluster shows. NaN while the cluster has not sent it or its unit yet, 0 if there is none (1023): the car did not move in that ignition. The stock history converts it in the same way */
     double last() {
-        int v = trip(), unit = status(UNIT); double n = Math.min(v, 999) / (status(DIGIT) == 1 ? 1 : 10.0);
-        return v <= 0 ? Double.NaN : v >= 1023 || unit < 0 || unit > 3 ? 0 : unit == 1 ? 100 / n : unit > 1 ? n * 1.609344 : n;
+        int v = trip(), unit = unit(); double n = Math.min(v, 999) / (status(DIGIT) == 1 ? 1 : 10.0);
+        return v >= 1023 ? 0 : v <= 0 || unit < 0 ? Double.NaN : unit == 1 ? 100 / n : unit > 1 ? n * 1.609344 : n;
     }
+    /**
+     * The unit the car shows its efficiency in: 0 = km/kWh, 1 = kWh/100km, 2 and 3 = mi/kWh. -1 if it is not known.
+     * All values are 0 before they arrive and with the ignition off, and they arrive one by one. So a 0 only counts once the average efficiency, which the car sends next to it, is there too.
+     */
+    int unit() { int u = status(UNIT); return u > 3 || u == 0 && average() <= 0 ? -1 : u; }
     /** Whether the cluster has begun a new count in this ignition. Only then is last() the final number of the one before */
     boolean closed() { return status(RESET) == 1; }
     /** Whether the cluster goes on with the count of the ignition before, as it does if the car was off only briefly. Before its values arrive, and with the ignition off, both are 0 */
     boolean goesOn() { return trip() > 0 && status(RESET) == 0; }
-    /** The average efficiency at the bottom of the cluster x10. Only for the log */
+    /** The average efficiency at the bottom of the cluster x10. Only for the log, and to see that the values are there */
     int average() { return status(AVERAGE); }
     boolean hasEnergy() { return status != null; }
     /** Whether all energy values have arrived (EnergyMeter.Ready) */

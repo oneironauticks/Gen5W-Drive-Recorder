@@ -49,7 +49,7 @@ public abstract class Stage extends Activity implements Recorder.Listener, Deck.
         super.onCreate(b);
         getWindow().setFormat(PixelFormat.TRANSLUCENT);       // so that the window does not flicker when the surface of the map (SurfaceView) comes in
         RecorderService.start(this);
-        recorder = Recorder.get(this); prefs = getSharedPreferences("web", MODE_PRIVATE); mood = new StockNight(this);
+        recorder = Recorder.get(this); prefs = getSharedPreferences("web", MODE_PRIVATE); mood = new StockNight(this); Units.now = Units.of(saved("unit", 0, 0, 3));
         worker = new HandlerThread("back-work"); worker.start(); back = new Handler(worker.getLooper());
         Ground.prepare();
         map = new MapView(this);

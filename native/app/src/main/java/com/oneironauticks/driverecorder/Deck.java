@@ -119,6 +119,15 @@ final class Deck {
     /** while the position is unknown, show the middle of this country */
     private void stand() { if (page == MAP && !v.placed && !none() && atlas.placed && !atlas.away && !stood.equals(atlas.here.id)) { stood = atlas.here.id; ground.stand(atlas.lat, atlas.lon); } }
     private String stood = "";
+    /** The car shows its efficiency in another unit: every number changes, and the scale and the speed colors with it */
+    private void units(Units u) {
+        if (u == Units.now) return;
+        Units.now = u; Trip t = numbers.past;
+        ground.path(v.la, v.lo, v.v, v.n, true); if (t != null) ground.past(t.la, t.lo, t.v, t.n);
+        if (share.t != null) { t = share.t; share.shut(); share.open(t); }
+        if (page == TREND) count();
+        layout();
+    }
     /** The language of the car changed */
     void speak() { layout(); }
 
@@ -139,6 +148,7 @@ final class Deck {
     // ---- signals from the recorder ----
     void signal(String type, JSONObject o, long now) {
         if (type.equals("trips")) { stale = true; if (page != DRIVE) fresh(); return; }
+        if (type.equals("unit")) { units(Units.of(o.optInt("unit"))); return; }
         boolean wasOn = v.on, wasFix = v.fix; long was = v.id; int n = v.n;
         boolean again = v.take(type, o);
         if (type.equals("trip")) {

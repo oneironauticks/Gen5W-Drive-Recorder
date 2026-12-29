@@ -159,7 +159,7 @@ public final class Recorder implements LocationListener {
             started = true;
             long up = heardAt = SystemClock.elapsedRealtime();
             justOn = up < JUST_ON_MS;
-            kept = Odometer.last(prefs.getString("odo", ""));
+            kept = Odometer.last(prefs.getString("odo", "")); unit = Integer.parseInt(prefs.getString("unit", "0"));
             odometer.load(prefs.getString("odo", ""), justOn ? up / 1000.0 : Double.NaN);
             note("signals", "recorder started " + up / 1000 + " s after power on" + (auto() ? "" : ", auto off"));
             LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
@@ -225,8 +225,8 @@ public final class Recorder implements LocationListener {
             if (listener == null) shownKmh = -1;
             else {
                 double v = vehicle.speed();
-                long n = Double.isNaN(v) ? -1 : (long) v;       // whole part of the cluster value
-                if (n >= 0 && n != shownKmh) send("speed", "{\"kmh\":" + n + "}");
+                long n = Double.isNaN(v) ? -1 : Units.of(unit).dial(v);       // whole part of the cluster value, in the unit on the screen
+                if (n >= 0 && n != shownKmh) send("speed", "{\"kmh\":" + (Units.of(unit) == Units.MILES ? String.valueOf(r(v, 100)) : String.valueOf(n)) + "}");
                 shownKmh = n;
                 long now = SystemClock.elapsedRealtime();
                 if (now - shownAt >= SHOW_MS) {
@@ -339,6 +339,7 @@ public final class Recorder implements LocationListener {
         if (wrongP) { g = Gear.UNKNOWN; gearKnown = false; }
         if (g == Gear.P || g == Gear.NOT_P) gearKnown = true;
         vehicle.warm();
+        if (now - unitAt >= (listener == null ? 5 : 1) * UNIT_MS) { unitAt = now; unit(); }
         miles(clockAt != 0 && g != Gear.P && ms - fixAt > GONE_MS ? (now - clockAt) / 1000.0 : 0);
         if (now - askedAt >= ENERGY_MS) { askedAt = now; try { if (owed != null) ask(); if (vehicle.trip() > 0) mixed = with.isEmpty() && vehicle.goesOn(); } catch (RuntimeException e) { Log.w(TAG, "last drive not settled", e); owed = null; with = ""; } }
         if (meter == null) {
@@ -603,6 +604,17 @@ public final class Recorder implements LocationListener {
         send("trips", "{\"changed\":" + wall() + "}");
     }
 
+    private static final long UNIT_MS = 2000;                // each reading leaves a line in the car's log
+    private long unitAt; private int unit, other = -1;       // the unit chosen in the car (Vehicle.unit), and another one read just now
+    /** Follows the unit of the car. Kept, so that the screen has the right one before the car sends it and with the ignition off */
+    private void unit() {
+        int u = vehicle.unit();
+        if (u < 0 || u == unit || u != other) { other = u; return; }          // only when it is read twice in a row
+        unit = u; prefs.edit().putString("unit", String.valueOf(u)).apply(); note("signals", "the car shows " + Units.of(u).eff);
+        shownKmh = -1; units();
+    }
+    private void units() { send("unit", "{\"unit\":" + unit + "}"); }
+
     private void send(String type, String json) { Listener l = listener; if (l != null) l.onDrive(type, json); }
 
     /** No position. If the last place is known, it is sent along: starting in an underground garage, the screen still shows roughly where the car is. */
@@ -719,7 +731,7 @@ public final class Recorder implements LocationListener {
     }
     private void resendNow() {
         sent = sentKw = null;
-            shownKmh = -1;
+            shownKmh = -1; units();
             if (meter != null) summary(); else send("trip", "{\"on\":false}");
             if (lastFix != null && wall() - fixAt < 5000) position(lastFix, meter != null ? meter : idle); else lost();
     }
