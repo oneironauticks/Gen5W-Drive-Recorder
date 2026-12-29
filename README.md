@@ -10,10 +10,11 @@ Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly o
 
 ### Drive
 - Draws your route on the map, colored by speed.
-- Shows distance, time, average and top speed, efficiency and altitude. The efficiency is the distance you drove divided by the energy that left the battery, and it shows from the moment you set off. It can differ a little from the number on the instrument cluster.
+- Shows distance, time, average and top speed, efficiency and altitude. The efficiency is the distance you drove divided by the energy the car reports as used, and it shows from the moment you set off.
 - Shows how much power the car is using right now, split into drive, climate, devices and battery care. While the car is charging, it shows the charging power.
 - Starts recording when you drive off, and ends the drive once you have been parked for more than 10 minutes. If you would rather do this yourself, turn off Auto start.
-- Turn on Include idling to keep one recording going until you turn the car off, however long you wait in P. The energy used while you wait then counts toward the efficiency. This helps if you drive a taxi and spend a lot of time waiting. With the switch off, energy used in P is left out of the efficiency, and recording ends after 10 minutes in P.
+- Turn on Include idling to count the way the instrument cluster does. One recording runs until you turn the car off, however long you wait in P, and the energy used while you wait counts toward the efficiency. The number can differ slightly from the cluster while you drive. The next time you turn the car on, the car sends the cluster's final efficiency for that drive, and the recording takes it over. This also helps if you drive a taxi and spend a lot of time waiting.
+- With Include idling off, energy used in P is left out of the efficiency, and recording ends after 10 minutes in P. The efficiency is then different from the one on the cluster.
 - Tells you if the car's storage is full. The app keeps the drive in memory and saves it once there is room.
 - Keeps drawing your route in tunnels where GPS drops out, using the car's speed and the roads on the map.
 

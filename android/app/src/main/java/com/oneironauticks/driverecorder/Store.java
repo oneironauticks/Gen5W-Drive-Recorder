@@ -93,19 +93,32 @@ final class Store extends SQLiteOpenHelper {
         return e;
     }
     /**
-     * Up to 1.0.4 the energy of a drive was distance / the efficiency the car sends, and that one does not move while driving (EnergyMeter). Works it out again from the battery values in the same record.
-     * A drive with idling that is already right stays as it is. If the items come to much more than the battery lost, it was charged on the way, which was not written down then: the items count.
+     * Gives a finished drive the final efficiency of the cluster (Vehicle.last). The energy used follows from it, so that every screen shows the same number. Returns a line for the log with what was measured, or null if there is no such drive.
+     * If the two are far apart, the number belongs to something else and the drive stays as it was measured.
+     */
+    String confirm(long id, double eff) {
+        SQLiteDatabase d = getWritableDatabase();
+        Cursor c = d.rawQuery("SELECT * FROM trip WHERE id = " + id + " AND open = 0 AND method = '" + Recorder.IDLE + "'", null);
+        try {
+            if (!c.moveToFirst()) return null;
+            EnergyMeter e = energy(c); double m = real(c, 0), own = m / e.used; boolean fits = own > eff / 2 && own < eff * 2;
+            if (fits) { ContentValues v = new ContentValues(); v.put("used", m / eff); v.put("method", Recorder.CAR); d.update("trip", v, "id=" + id, null); }
+            return "the cluster gives the last drive " + eff + " km/kWh" + (fits ? "" : ", not taken") + ". Measured over " + Math.round(m) + " m: " + two(own) + " by the items (" + Math.round(e.used) + " Wh), " + two(m / (e.remain0 - e.remain)) + " by the battery, " + two(m / e.total) + " by the total output";
+        } finally { c.close(); }
+    }
+    private static double two(double v) { return Math.round(v * 100) / 100.0; }
+    /**
+     * Once after the update: works out the energy of older drives in the way it is counted now (EnergyMeter). Up to 1.0.4 it was distance / the efficiency the car sends, and that one belongs to the drive before.
+     * If the items of a drive with idling come to much more than the battery lost, it was charged on the way: the battery counts. In the older ones charging was not written down, so there the items count.
      */
     void mend() {
         SQLiteDatabase d = getWritableDatabase();
-        Cursor c = d.rawQuery("SELECT * FROM trip WHERE method IN ('cluster', '" + Recorder.IDLE + "') AND remain0 IS NOT NULL AND remain IS NOT NULL", null);
+        Cursor c = d.rawQuery("SELECT * FROM trip WHERE method IN ('cluster', '" + Recorder.IDLE + "')", null);
         try {
             while (c.moveToNext()) {
-                EnergyMeter e = energy(c); double was = e.used; boolean idle = Recorder.IDLE.equals(c.getString(c.getColumnIndex("method")));
-                e.count();
-                if (!idle && e.parts() - e.used > 1000) e.used = e.parts();
-                if (idle && Math.abs(e.used - was) < 200) continue;
-                ContentValues v = new ContentValues(); v.put("used", e.used); if (!idle) v.put("method", e.by);
+                EnergyMeter e = energy(c); boolean idle = Recorder.IDLE.equals(c.getString(c.getColumnIndex("method"))); double left = e.remain0 - e.remain;
+                e.count(); if (e.by.isEmpty()) continue;
+                ContentValues v = new ContentValues(); v.put("used", idle && e.used - left > 1000 ? left : e.used); if (!idle) v.put("method", e.by);
                 d.update("trip", v, "id=" + c.getLong(c.getColumnIndex("id")), null);
             }
         } finally { c.close(); }

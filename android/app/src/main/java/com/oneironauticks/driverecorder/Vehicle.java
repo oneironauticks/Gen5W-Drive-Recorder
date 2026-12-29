@@ -83,7 +83,7 @@ final class Vehicle {
         StringBuilder raw = new StringBuilder();
         for (int i : EnergyMeter.FLAGS) raw.append(raw.length() == 0 ? " (" : " ").append(i).append('=').append(status(i));
         for (int i : EnergyMeter.POWER) raw.append(' ').append(i).append('=').append(status(i));
-        // To compare: 31 = odometer x0.1 km, 22 = efficiency of a drive x0.1 (trip), 23 = it started over, 2 = average efficiency of the cluster x0.1, 1 and 48 = their unit (0 = km/kWh, 1 = kWh/100km, 2 and 3 = mi/kWh) and 1 = no decimals, start = odometer at ignition
+        // To compare: 31 = odometer x0.1 km, 22 = efficiency of the ignition before this one x0.1 (trip), 23 = it started over, 2 = average efficiency of the cluster x0.1, 1 and 48 = their unit (0 = km/kWh, 1 = kWh/100km, 2 and 3 = mi/kWh) and 1 = no decimals, start = odometer at ignition
         for (int i : new int[] { ODO, TRIP, 23, 2, UNIT, DIGIT }) raw.append(' ').append(i).append('=').append(status(i));
         return rule.report() + ", cluster " + says(read(bcm, shown)) + ", micom " + says(read(info, micom)) + ", gear " + (gear() == Gear.UNKNOWN ? "none" : gear() == Gear.WAITING ? "waiting" : gear() == Gear.P ? "ok P" : "ok not P")
                 + ", energy " + (status(EnergyMeter.FLAGS[EnergyMeter.CAPACITY]) < 0 ? "none" : ready.ok ? "ok" : "waiting") + raw + " start=" + startOdometer() + ")";
@@ -105,8 +105,10 @@ final class Vehicle {
     /** Time moving and time standing in this ignition (seconds). NaN if it cannot be read */
     double drove() { return read(record, drove); }
     double stood() { return read(record, stood); }
-    /** The efficiency the car sends for a drive x10. It does not change while driving (EnergyMeter), so it is only written to the log. -1 if it cannot be read */
+    /** The final efficiency the cluster gave the ignition before this one, x10 as sent. -1 if it cannot be read */
     int trip() { return status(TRIP); }
+    /** The same in km/kWh. NaN while the cluster has not sent it yet, 0 if there is none: the car did not move in that ignition (1023), or the cluster shows another unit */
+    double last() { int v = trip(); return v <= 0 ? Double.NaN : v >= 1023 || status(UNIT) != 0 || status(DIGIT) != 0 ? 0 : v / 10.0; }
     /** The average efficiency at the bottom of the cluster x10. Only for the log */
     int average() { return status(AVERAGE); }
     boolean hasEnergy() { return status != null; }

@@ -25,7 +25,7 @@ class Trip {
 
     /** The numbers sent by the recorder. The signal of this drive and the saved record use the same names */
     final void numbers(JSONObject o) {
-        start = o.optLong("start"); gear = o.optInt("gear") == 1; idle = o.optString("method").equals("idle");
+        start = o.optLong("start"); gear = o.optInt("gear") == 1; idle = o.optString("method").equals("idle") || o.optString("method").equals("car");
         distance = o.optDouble("distance", 0); moving = o.optDouble("moving", 0); driving = o.optDouble("driving", 0);
         maxSpeed = o.optDouble("maxSpeed", 0); climbed = o.optDouble("climbed", 0); descended = o.optDouble("descended", 0);
         used = o.optDouble("used", NONE); eff = o.optDouble("eff", NONE); regen = o.optDouble("regen", NONE); soc0 = o.optDouble("soc0", NONE); soc = o.optDouble("soc", NONE);
