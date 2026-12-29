@@ -73,7 +73,7 @@ public final class MapUpdate {
     private String state = "idle";                // idle checking downloading waiting(Wi-Fi) paused verifying copying(from USB) moving(to the other storage) failed
     private String problem = "";
     private long total, done;
-    private long lack;                            // with problem "space": how many bytes have to be freed
+    private long lack;                            // with the problems "space" (a new map) and "full" (moving one): how many bytes have to be freed
     private String other = "";                    // with problem "space": the storage that was not chosen, if the map fits there
     private boolean copied;                       // the last map came from a USB drive, not from the server
 
@@ -100,7 +100,7 @@ public final class MapUpdate {
         h.post(new Runnable() { @Override public void run() {
             if (region == null && (what.equals("mapStart") || what.equals("mapPause") || what.equals("mapUsb"))) return;
             switch (what) {
-                case "mapLook": tell(); break;       // the free space may have changed
+                case "mapLook": if (problem.equals("full")) problem = ""; tell(); break;       // the free space may have changed
                 case "mapDelete": delete(arg.split(",")); break;
                 case "mapCheck": check(false); break;
                 case "mapStart": want(true); start(); break;
@@ -368,12 +368,13 @@ public final class MapUpdate {
     private void move(final Region r) {
         final File from = files.file(r), dir = files.across(r);
         if (worker != null || from.length() == 0 || dir == null) return;
+        if (!files.fits(dir, from.length())) { lack = files.lack(dir, from.length()); problem = "full"; tell(); return; }
         aim(r);
         problem = ""; done = 0; total = from.length();
         set("moving");
         run(new Work() { @Override public String go() throws Exception {
             File to = files.copyTo(r, from.length(), dir);
-            if (to == null) { lack = files.lack(dir, from.length()); other = ""; problem = "space"; return "failed"; }
+            if (to == null) { lack = files.lack(dir, from.length()); problem = "full"; return "failed"; }
             try {
                 long read = write(from, to);
                 tell();                                              // everything is copied, now it is compared

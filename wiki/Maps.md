@@ -25,7 +25,7 @@ The Map screen shows how much is free on each storage. The purple part of the ba
 
 Press "Manage maps" to see every map in the car with its date, size and storage. "Here" marks the map for where you are now. You can update maps in this list, and delete the ones you don't need:
 
-1. Press the maps you want to delete. The app shows how much space that frees up.
+1. Press the names of the maps you want to delete. The app shows how much space that frees up.
 2. Press "Delete", then press it again to confirm.
 
 - Deleting a map doesn't delete your recordings.
@@ -45,12 +45,14 @@ If the storage you chose is full, the app doesn't switch by itself. When the map
 
 An installation from USB with NEMESIS follows your choice too. It can't ask, so it skips a map that doesn't fit. Make room, then copy the map from USB in the app.
 
-To move a map you already have:
+## Move a map
+Under "Manage maps", each map has "/data" and "/oem_data" beside it, and the one it is stored on is highlighted. Press the other one, and the app moves the map there.
 
-1. Under "Manage maps", press the one map you want to move.
-2. Press "Move to /data" or "Move to /oem_data". On a narrow screen the button only says "Move".
+- The app copies the map, compares the copy with the original, and only then deletes the original. If the power goes off in between, the map is still there.
+- The other storage needs room for the whole map. If there isn't enough, the app tells you how much is missing. You don't need Wi-Fi.
+- While one map is being moved, you can't move, update or download another.
 
-The app copies the map, compares the copy with the original, and only then deletes the original. If the power goes off in between, the map is still there. Moving needs room for the whole map on the other storage, but no Wi-Fi. If a car has only one usable storage, the choice and the button don't appear.
+If a car has only one usable storage, "New maps go to" and these buttons don't appear.
 
 ## Download in the car
 1. Connect the car to Wi-Fi.
