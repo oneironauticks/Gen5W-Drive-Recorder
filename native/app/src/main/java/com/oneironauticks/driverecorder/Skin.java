@@ -160,19 +160,32 @@ final class Skin {
     }
 
     // ---- my position ----
-    /** A circle with a white ring on a halo, and light and an arrow in the direction of travel. A dot unless arrow, gray if old */
-    static Bitmap me(boolean arrow, boolean old) {
-        int glow = old ? 0x009693ac : 0x007c6efa, n = 240; Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b); Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); c.translate(n / 2, n / 2);
-        p.setShader(new RadialGradient(0, 0, 66, new int[] { glow | 0x6b000000, glow | 0x6b000000, glow }, new float[] { 0, .33f, 1 }, Shader.TileMode.CLAMP)); c.drawCircle(0, 0, 66, p);
+    /**
+     * My position, seen from above and pointing up: an arrow that is a road running ahead, its edges in two of the speed colors, with light in the direction of travel.
+     * Unless arrow (the direction is unknown) a round spot in the same colors, gray if old. Drawn for a scale of .66: outline, edges and lane marks are thick enough to stay clear at that size
+     */
+    Bitmap me(boolean arrow, boolean old) {
+        int glow = old ? 0x009693ac : 0x007c6efa, n = 160, road = old ? 0xff4a475c : 0xff251d5c, left = old ? 0xffa19eb3 : speeds[0], right = old ? 0xffa19eb3 : speeds[2];
+        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(b); Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); c.translate(n / 2, n / 2); c.scale(.66f, .66f);
+        p.setShader(new RadialGradient(0, 0, 62, new int[] { glow | 0x75000000, glow | 0x6b000000, glow }, new float[] { 0, .33f, 1 }, Shader.TileMode.CLAMP)); c.drawCircle(0, 0, 62, p);
         if (arrow) {
-            p.setShader(new RadialGradient(0, 0, 118, new int[] { glow | 0xd9000000, glow | 0xd9000000, glow }, new float[] { 0, .17f, 1 }, Shader.TileMode.CLAMP));
-            Path q = new Path(); q.moveTo(0, 0); q.arcTo(new RectF(-118, -118, 118, 118), -117.5f, 55); q.close(); c.drawPath(q, p);
+            p.setShader(new RadialGradient(0, 0, 116, new int[] { glow | 0xd9000000, glow | 0xcc000000, glow }, new float[] { 0, .2f, 1 }, Shader.TileMode.CLAMP));
+            Path q = new Path(); q.moveTo(0, 0); q.arcTo(new RectF(-108, -108, 108, 108), -110, 40); q.close(); c.drawPath(q, p);
         }
-        p.setShader(null); p.setColor(0x4d0c0824); c.drawCircle(0, 2, 28, p); p.setColor(0xffffffff); c.drawCircle(0, 0, 26, p);
-        p.setShader(new LinearGradient(0, -21, 0, 21, old ? 0xffa19eb3 : 0xff8f81ff, old ? 0xff6d6a80 : 0xff5140d6, Shader.TileMode.CLAMP)); c.drawCircle(0, 0, 21, p);
-        p.setShader(null); p.setColor(0xffffffff);
-        if (arrow) { Path q = new Path(); q.moveTo(0, -13); q.lineTo(9.5f, 9.5f); q.lineTo(0, 5); q.lineTo(-9.5f, 9.5f); q.close(); c.drawPath(q, p); } else c.drawCircle(0, 0, 7, p);
+        p.setShader(null);
+        Path body; if (arrow) body = path("M0 -40 L25 25 C15 19 7 17 0 17 C-7 17 -15 19 -25 25 Z", 1); else { body = new Path(); body.addCircle(0, 0, 20, Path.Direction.CW); }
+        p.setStyle(Paint.Style.FILL_AND_STROKE); p.setStrokeJoin(Paint.Join.ROUND);
+        c.translate(0, 2); p.setColor(0x180c0824); for (int w = 15; w <= 21; w += 3) { p.setStrokeWidth(w); c.drawPath(body, p); } c.translate(0, -2);       // a soft shadow
+        p.setColor(0xffffffff); p.setStrokeWidth(12); c.drawPath(body, p);
+        p.setStyle(Paint.Style.FILL); p.setColor(road); c.drawPath(body, p);
+        if (arrow) {
+            p.setColor(left); c.drawPath(path("M0 -40 L-25 25 L-16 20.4 Z", 1), p); p.setColor(right); c.drawPath(path("M0 -40 L25 25 L16 20.4 Z", 1), p);
+            p.setColor(0xffffffff); c.drawPath(path("M-1.7 -19 L1.7 -19 L2.8 -8 L-2.8 -8 Z M-3.3 -1 L3.3 -1 L4.8 14 L-4.8 14 Z", 1), p);
+        } else {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(6.5f); RectF rim = new RectF(-16.8f, -16.8f, 16.8f, 16.8f);
+            p.setColor(left); c.drawArc(rim, 100, 160, false, p); p.setColor(right); c.drawArc(rim, -80, 160, false, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xffffffff); c.drawCircle(0, 0, 6.5f, p);
+        }
         return b;
     }
 }

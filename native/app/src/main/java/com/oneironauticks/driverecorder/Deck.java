@@ -1,9 +1,8 @@
 package com.oneironauticks.driverecorder;
 
-import android.graphics.Bitmap;
-
 import org.json.JSONObject;
 import org.oscim.android.canvas.AndroidBitmap;
+import org.oscim.backend.canvas.Bitmap;
 import org.oscim.theme.IRenderTheme;
 
 import java.io.File;
@@ -55,7 +54,6 @@ final class Deck {
     private float full = 1, w = 1, h = 1;                     // width of the window, and how much of it we use
     private boolean side, more, chose;                        // the stock panel is open / in the narrow history the numbers panel is unfolded instead of the list / a person has chosen something since the history was opened
     private boolean foldL, foldR, stale = true;
-    private Bitmap[] ends;                                    // marks for start and destination of a past route
     private long counted;                                      // distance the efficiency was worked out for (in steps of 100 m)
 
     Deck(Ground g, final Host host, Skin s, int zoom, int mode, String folded, boolean auto, int period) {
@@ -63,7 +61,7 @@ final class Deck {
         speed = new Hud.Speed(s, v); numbers = new Hud.Numbers(s, v, host); power = new Hud.Power(s, v); tools = new Hud.Tools(s, v); rail = new Rail(s, v); list = new Trips(s, v); trend = new Trend(s, v, host); blank = new Blank(s, v); share = new Share(s, v, host); legal = new Legal(s, v, host); shelf = new Shelf(s, v); offer = new Shelf.Offer(s, v);
         all = new Hud[] { blank, trend, share, legal, tools, speed, offer, shelf, numbers, power, list, rail };
         tools.mode = mode; tools.map = false; rail.auto = numbers.auto = auto; trend.period = period;
-        ends(s); g.zoom(zoom); g.mode(mode);
+        g.zoom(zoom); g.mode(mode);
         changed();
     }
     void size(float w, float h) { full = w; this.h = h; layout(); }
@@ -126,13 +124,11 @@ final class Deck {
     /** numbers and buttons change at once, the map when the theme has been unpacked */
     void look(final Skin s, final String xml) {
         for (Hud x : all) x.s = s;
-        ends(s); if (page == PAST) ground.ends(mark(0), mark(1));
+        ground.marks(new Bitmap[] { new AndroidBitmap(s.me(true, false)), new AndroidBitmap(s.me(false, false)), new AndroidBitmap(s.me(false, true)) }, new AndroidBitmap(s.end(true)), new AndroidBitmap(s.end(false)));
         ground.dawn(s.night); maps(); host.redraw(null);
         final int mine = ++looks; final IRenderTheme[] made = { null };
         host.work(new Runnable() { @Override public void run() { made[0] = Ground.theme(xml, s.night); } }, new Runnable() { @Override public void run() { if (mine == looks) ground.look(made[0], s.night, s.speeds); } });
     }
-    private void ends(Skin s) { ends = new Bitmap[] { s.end(true), s.end(false) }; }
-    private org.oscim.backend.canvas.Bitmap mark(int i) { return new AndroidBitmap(ends[i]); }
     void valet(boolean on) { if (v.valetOn == on) return; v.valetOn = on; share.shut(); show(list.picked); }
     void map(File f, long made) { ground.open(f, made); if (tools.map != ground.hasMap()) { tools.map = ground.hasMap(); host.redraw(tools); } }
 
@@ -223,11 +219,11 @@ final class Deck {
         boolean past = page == PAST && t != null && !v.valetOn;
         numbers.past = past ? t : null; tools.ready = past && t.n > 0;
         if (past) {
-            ground.past(t.la, t.lo, t.v, t.n, mark(0), mark(1));
+            ground.past(t.la, t.lo, t.v, t.n);
             if (t.n == 0) host.ask("track", String.valueOf(t.id), new Answer<int[]>() { @Override int[] read(String s) { return Trip.points(s); } @Override void got(int[] a) {
                 if (a.length == 0) return;
                 t.empty(); t.add(a, 0);
-                if (list.picked == t && page == PAST) { tools.ready = true; ground.past(t.la, t.lo, t.v, t.n, mark(0), mark(1)); changed(); host.redraw(tools); host.redraw(numbers); }
+                if (list.picked == t && page == PAST) { tools.ready = true; ground.past(t.la, t.lo, t.v, t.n); changed(); host.redraw(tools); host.redraw(numbers); }
             } });
         } else if (page != TREND) ground.now();
         layout();

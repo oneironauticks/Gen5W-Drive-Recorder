@@ -54,8 +54,9 @@ final class Ground {
     private final Tiles tiles;
     private final BuildingLayer buildings;
     private final Trail trail;
-    private final Me me = new Me(), from = new Me(), to = new Me();        // from, to = start and destination of a past route
-    private final Bitmap[] faces;                              // arrow, dot, last position (gray)
+    private final Me me = new Me(), from = new Me(me), to = new Me(me);    // from, to = start and destination. This drive has only a start
+    private Bitmap start, end;                                 // their pictures
+    private Bitmap[] faces = new Bitmap[3];                    // pictures of my position: arrow, spot, last position (gray)
     private boolean old;                                       // showing the last known place
     private final MapPosition view = new MapPosition();
     private File file; private long made; private boolean dressed;       // the theme is on. No map is loaded before that
@@ -94,8 +95,8 @@ final class Ground {
     /** Once, before MapView is made */
     static void prepare() { Parameters.CUSTOM_TILE_SIZE = true; Tile.SIZE = 512; }        // with tiles of 512, zoom 17 = scale 50 m
 
-    Ground(final Map map, Bitmap[] faces, Trail.Work work, Eye eye) {
-        this.map = map; this.faces = faces; this.eye = eye;
+    Ground(final Map map, Trail.Work work, Eye eye) {
+        this.map = map; this.eye = eye;
         CanvasAdapter.dpi = CanvasAdapter.DEFAULT_DPI;         // pixels as they are, whatever density the car reports
         CanvasAdapter.userScale = 1.35f; CanvasAdapter.textScale = 1.12f;        // line width and text size that read well on this screen
         tiles = new Tiles(map);
@@ -189,7 +190,7 @@ final class Ground {
         if (restart) { settled = n; settle(true); }
         if (whole && way == mine) run();
     }
-    private void settle(boolean restart) { if (way != mine) return; trail.route(mine.xy, mine.bands, settled, restart); link(); }
+    private void settle(boolean restart) { if (way != mine) return; trail.route(mine.xy, mine.bands, settled, restart); link(); marks(); }
     /** from the end of the fixed route to the car as shown now */
     private void link() {
         boolean near = known && settled > 0 && Math.hypot(mine.xy[2 * settled - 2] - x, mine.xy[2 * settled - 1] - y) < 3e-5;         // more than 1 km apart, the car moved while the recording was paused
@@ -198,24 +199,27 @@ final class Ground {
 
     // ---- past routes ----
     /** Shows one past route as a whole. My position and the route of this drive are hidden. n = 0 while the route is being fetched: the view stays */
-    void past(int[] lat, int[] lon, float[] kmh, int n, Bitmap start, Bitmap end) {
+    void past(int[] lat, int[] lon, float[] kmh, int n) {
         way = new Way(); way.add(lat, lon, kmh, n);
         trail.fine(true); trail.route(way.xy, way.bands, n, true); trail.car(0, 0, false, 0);
-        me.put(null, 0, 0, 0); ends(start, end);
+        me.put(null, 0, 0, 0); marks();
         buildings.setEnabled(false);
         map.animator().cancel(); free = false; whole = true; jump = true; hurry();
         map.updateMap(true); run(); eye.changed();
     }
-    /** When day and night change, only the marks change */
-    void ends(Bitmap start, Bitmap end) {
-        int n = way == mine ? 0 : way.count;
-        if (n == 0) { from.put(null, 0, 0, 0); to.put(null, 0, 0, 0); return; }
-        from.put(start, way.xy[0], way.xy[1], 0); to.put(end, way.xy[2 * n - 2], way.xy[2 * n - 1], 0);
+    /** The pictures for day or night: my position (arrow, spot, last position), start and destination */
+    void marks(Bitmap[] faces, Bitmap start, Bitmap end) { this.faces = faces; this.start = start; this.end = end; marks(); if (way == mine && known) car(); map.updateMap(true); }
+    private Bitmap face() { return faces[old ? 2 : still ? 1 : 0]; }
+    private void car() { me.put(face(), x, y, still ? 0 : (float) dir); }
+    private void marks() {
+        int n = way == mine ? settled : way.count;
+        if (n == 0) from.put(null, 0, 0, 0); else from.put(start, way.xy[0], way.xy[1], 0);
+        if (n == 0 || way == mine) to.put(null, 0, 0, 0); else to.put(end, way.xy[2 * n - 2], way.xy[2 * n - 1], 0);
     }
     /** Back to this drive */
     void now() {
         if (way == mine) return;
-        way = mine; ends(null, null); trail.fine(false); settle(true);
+        way = mine; trail.fine(false); settle(true);
         buildings.setEnabled(mode == DEEP);
         map.animator().cancel(); free = whole = false; jump = true; hurry();
         run(); eye.changed();
@@ -293,12 +297,12 @@ final class Ground {
         double p = !moving ? 1 : Math.min(1, Math.max(0, (now - at) / (double) span));
         x = x0 + (x1 - x0) * p; y = y0 + (y1 - y0) * p; if (!still) dir = dir0 + (dir1 - dir0) * p;
         if (asleep) return false;
-        if (live) { me.put(faces[old ? 2 : still ? 1 : 0], x, y, still ? 0 : (float) dir); if (settled > 0) link(); }
+        if (live) { car(); if (settled > 0) link(); }
         boolean more = live && p < 1;
         rate = (Math.hypot(x1 - x0, y1 - y0) * Tile.SIZE * Math.pow(2, z) + Math.toRadians(Math.abs(dir1 - dir0)) * (mode == NORTH || whole || free ? 100 : 900)) / span; eased = spin = false;       // up to the speed at which a place 900 pixels from the center turns
         double mx = (left - right) / width, my = whole && !live ? 0.053 + top / height : mode == NORTH || whole ? 0.06 : mode == AHEAD ? 0.36 : 0.44, lean = mode == DEEP && !whole ? TILT : 0;
         if (free) {                                            // a map moved by hand: the picture is the same if my position is unchanged (positions come every 1 second even when standing)
-            Object face = !live ? null : faces[old ? 2 : still ? 1 : 0]; if (more || x != sawX || y != sawY || dir != sawDir || face != sawFace) map.updateMap(true);
+            Object face = !live ? null : face(); if (more || x != sawX || y != sawY || dir != sawDir || face != sawFace) map.updateMap(true);
             sawX = x; sawY = y; sawDir = dir; sawFace = face; return more;
         }
         double tx = x, ty = y, tz = zoom;

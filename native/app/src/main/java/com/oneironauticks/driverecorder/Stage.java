@@ -23,8 +23,6 @@ import android.widget.OverScroller;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.oscim.android.MapView;
-import org.oscim.android.canvas.AndroidBitmap;
-import org.oscim.backend.canvas.Bitmap;
 
 import java.io.File;
 import java.io.IOException;
@@ -55,7 +53,7 @@ public abstract class Stage extends Activity implements Recorder.Listener, Deck.
         Ground.prepare();
         map = new MapView(this);
         Skin s = new Skin(getAssets(), mood.now());
-        ground = new Ground(map.map(), new Bitmap[] { new AndroidBitmap(Skin.me(true, false)), new AndroidBitmap(Skin.me(false, false)), new AndroidBitmap(Skin.me(false, true)) }, new Trail.Work() { @Override public void run(Runnable heavy) { work(heavy, null); } }, new Ground.Eye() {
+        ground = new Ground(map.map(), new Trail.Work() { @Override public void run(Runnable heavy) { work(heavy, null); } }, new Ground.Eye() {
             @Override public void changed() { if (deck != null) deck.changed(); }
             @Override public void drawn() {                                     // Everything is open: from now on use only what the map and the stock apps leave over. This is when the saved drives are read
                 Steps.at("first map tile"); calm = Process.THREAD_PRIORITY_BACKGROUND; Process.setThreadPriority(worker.getThreadId(), calm);
