@@ -63,7 +63,7 @@ public abstract class Stage extends Activity implements Recorder.Listener, Deck.
             @Override public void opened() { if (maps != null) maps.ask("mapLook", ""); }       // a deleted map has given its space back only now
         });
         sender = new Sender(this, ui, new Runnable() { @Override public void run() { deck.leave(); } }, new Runnable() { @Override public void run() { deck.share.taken(); } });
-        deck = new Deck(ground, this, s, saved("zoom", 17, Ground.MIN, Ground.MAX), saved("view", Ground.DEEP, 0, 2), prefs.getString("fold", ""), recorder.auto(), saved("trend", Slots.WEEK, 0, 2));
+        deck = new Deck(ground, this, s, saved("zoom", 17, Ground.MIN, Ground.MAX), saved("view", Ground.DEEP, 0, 2), prefs.getString("fold", ""), recorder.auto(), saved("trend", Slots.WEEK, 0, 2)); deck.tools.idle = recorder.idling();
         root = new FrameLayout(this) { @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); Log.i(TAG, "window " + w + " x " + h); if (w > 0 && h > 0) deck.size(w, h); } };
         root.addView(map); Card[] c = new Card[deck.all.length]; for (int i = 0; i < c.length; i++) root.addView(c[i] = new Card(this, deck.all[i], deck.all[i] != deck.tools && deck.all[i] != deck.speed && deck.all[i] != deck.power)); cards = c;
         look(s);

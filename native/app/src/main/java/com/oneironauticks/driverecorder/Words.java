@@ -12,11 +12,12 @@ final class Words {
         if (Lang.ko()) return h > 0 ? h + "시간 " + m + "분" : m > 0 ? m + "분" : s + "초";
         return h > 0 ? h + " h " + m + " min" : m > 0 ? m + " min" : s + " s";
     }
-    /** "excluding 44 s stopped, 5 min parked" */
+    /** "excluding 44 s stopped, 5 min parked". If idling counts, the time in P is still not driving time, but it is in the efficiency */
     static String rests(Trip v) {
         double parked = Math.max(0, v.sec - v.driving); StringBuilder b = new StringBuilder();
         if (v.driving > 0) b.append(say("정차 ", "Stopped ")).append(time(Math.max(0, v.driving - v.moving)));
-        if (v.gear && parked >= 60) b.append(b.length() > 0 ? ", " : "").append(say("주차 " + time(parked) + " 제외", "parked " + time(parked) + " (not counted)"));
+        if (v.idle) b.append(b.length() > 0 ? ", " : "").append(v.gear && parked >= 60 ? say("공회전 " + time(parked) + "(전비에 포함)", (b.length() > 0 ? "e" : "E") + "fficiency includes " + time(parked) + " of idling") : say("전비에 공회전 포함", (b.length() > 0 ? "e" : "E") + "fficiency includes idling"));
+        else if (v.gear && parked >= 60) b.append(b.length() > 0 ? ", " : "").append(say("주차 " + time(parked) + " 제외", "parked " + time(parked) + " (not counted)"));
         else if (!v.gear && v.driving > 0) b.append(b.length() > 0 ? ", " : "").append(say("기어 정보 없음", "no gear signal"));
         return b.toString();
     }

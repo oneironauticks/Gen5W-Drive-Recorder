@@ -186,7 +186,7 @@ abstract class Hud {
             float x = s.text(c, km(t.distance), 23, 121, 94, Skin.BOLD, 0xffffffff);
             s.text(c, "km", x + 12, 121, 32, Skin.PLAIN, s.onBrand2);
             time(c, Words.time(t.driving), w - 28, 121);
-            s.text(c, past != null || v.on ? Words.rests(t) : hint(), 28, 151, 20, Skin.PLAIN, s.onBrand2);
+            fit(c, past != null || v.on ? Words.rests(t) : hint(), 28, 151, 20, w - 56, s.onBrand2);
 
             double eff = t.efficiency(); float one = (w - 60) / 3.16f;
             value(c, 20, Double.isNaN(eff) ? "--" : fixed(eff, 1), "km/kWh");
@@ -404,13 +404,15 @@ abstract class Hud {
         /** the folded side, and the width covered by panels on either side */
         boolean foldL, foldR; float left = DOCK, right = PANEL;
         int mode; double[] ruler = { 50, 100 };
+        /** idling counts in the efficiency */
+        boolean idle;
         /** Narrow history: the drive shown as one line on the map while the numbers panel is folded. null if there is none */
         Trip brief;
         Tools(Skin s, Live v) { super(s, v); }
 
         @Override void paint(Canvas c) {
             float r = w - right, wide;
-            if (chart) { where(c); String t = Legal.title(); wide = s.width(t, 22, Skin.MEDIUM) + 76; button(c, "legal", r - wide, EDGE, wide, Skin.PAGE, t); } else if (past) saved(c, r); else if (v.on || v.fix) split(c, r, v.on);
+            if (chart) { where(c); String t = Legal.title(); wide = s.width(t, 22, Skin.MEDIUM) + 76; button(c, "legal", r - wide, EDGE, wide, Skin.PAGE, t); } else if (past) saved(c, r); else { if (v.on || v.fix) split(c, r, v.on); idling(c, r); }
             if (!chart) { if (marks < 0) handle(c, "foldl", left - 8, h / 2, foldL); if (marks < 0 || w >= SLIM) handle(c, "foldr", foldR && w >= SLIM ? w - STOCK : r - 24, h / 2, !foldR); }
             if (v.valetOn) { s.center(c, Words.say("발레 모드에서는 경로를 표시하지 않습니다", "The route is hidden in valet mode"), (r + left) / 2, h / 2 + 9, 26, Skin.PLAIN, s.line1); return; }
             scale(c);
@@ -471,6 +473,13 @@ abstract class Hud {
             s.box(c, r - 64, EDGE, 64, 64, 24, s.warmer);
             if (stop) s.box(c, r - 42, EDGE + 22, 20, 20, 6, s.onWarm); else s.dot(c, r - 32, EDGE + 32, 10, s.onWarm);
             spot("trip", x, EDGE, wide, 64, 5);
+        }
+        /** The switch for idling, below the record button: both belong to the recording. It keeps its place when there is no record button */
+        private void idling(Canvas c, float r) {
+            String t = Words.say("공회전 포함", "Include idling"); float wide = s.width(t, 22, Skin.MEDIUM) + 124, x = r - wide, y = EDGE + 76;
+            s.box(c, x, y, wide, 64, 24, "idle".equals(pressed) ? s.raise : s.face); s.ring(c, x, y, wide, 64, 24);
+            s.text(c, t, x + 26, y + 40, 22, Skin.MEDIUM, s.title); s.toggle(c, r - 82, y + 13, idle);
+            spot("idle", x, y, wide, 64, 5);
         }
         private void scale(Canvas c) {
             float y = h - 76, x = left; s.sheet(c, x, y, 291, 60, 22);

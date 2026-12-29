@@ -16,7 +16,7 @@ import java.util.Set;
  */
 final class Vehicle {
     private static final long AGAIN = 10000;
-    private static final int ODO = 31, TRIP = 22, UNIT = 1, DIGIT = 48;
+    private static final int ODO = 31, TRIP = 22, AVERAGE = 2, UNIT = 1, DIGIT = 48;
     private final Context app;
     private Object info, hev, bcm, record;
     private Method gearP, status, shown, micom, home, drove, stood, mains, evse;
@@ -105,6 +105,8 @@ final class Vehicle {
     double stood() { return read(record, stood); }
     /** Cluster efficiency of this drive, as sent (Dash). -1 if it cannot be read */
     int trip() { return status(TRIP); }
+    /** The average efficiency at the bottom of the cluster x10. Only for the log */
+    int average() { return status(AVERAGE); }
     /** Unit and decimals of that efficiency (Dash.unit) */
     int unit() { return status(UNIT); }
     int digit() { return status(DIGIT); }

@@ -274,6 +274,7 @@ final class Deck {
                 if (name.equals("foldl")) foldL = !foldL; else foldR = !foldR; host.save("fold", (foldL ? "l" : "") + (foldR ? "r" : "")); layout(); break;
             case "trip": { final boolean stop = v.on; host.ask(stop ? "stopTrip" : "startTrip", "", new Answer<String>() { @Override String read(String t) { return t; } @Override void got(String t) { if (stop && t.equals("1")) { v.note = Words.say("지난 기록에 저장했습니다", "Saved to History"); noted = 0; tell(speed); } } }); break; }
             case "auto": rail.auto = numbers.auto = !rail.auto; host.save("auto", rail.auto ? "1" : "0"); host.redraw(rail); live(); break;
+            case "idle": tools.idle = !tools.idle; host.save("idle", tools.idle ? "1" : "0"); break;
             case "trash": mark(new HashSet<>(Collections.singleton(list.picked.id))); return;                // starting with the one on the screen. More can be chosen in the list
             case "cancel": if (tools.sure) { tools.sure = false; break; } mark(null); return;
             case "every": { Set<Long> m = new HashSet<>(); if (!tools.every) for (Trip t : list.all) m.add(t.id); mark(m); return; }

@@ -40,7 +40,7 @@ public final class EnergyMeter {
 
     /** Counters (Wh). NaN if not read. Store saves and restores them as they are. */
     public double used = Double.NaN, total = Double.NaN, motor = Double.NaN, regen = Double.NaN, climate = Double.NaN, elec = Double.NaN, battery = Double.NaN;
-    /** Energy left (Wh) and % at the start and now. */
+    /** Energy left (Wh) and % at the start and now. What was charged on the way is added to remain0, so that it is saved along and never counts as less used. */
     public double remain0 = Double.NaN, remain = Double.NaN, soc0 = Double.NaN, soc = Double.NaN;
     /** How used was worked out: "remain", "total", "soc", or "" if there is none. "cluster" if it was matched to the cluster efficiency (Dash) */
     public String by = "";
@@ -49,7 +49,6 @@ public final class EnergyMeter {
     public void sinceStart() { zero = true; }
     private static final double EARLY = 2000;                  // Wh. If a counter is larger than this right after ignition, it did not start from 0
     private boolean zero;
-    private double charged;              // gained while standing. Charging is not taken off the energy used
     private static final double JUMP = 1000;                   // Wh. A gain this large at once is charging and not regen: the car was charged, and the first reading came after it had already left P
     private double[] before;
 
@@ -69,12 +68,12 @@ public final class EnergyMeter {
             double now = raw[REMAIN] * 2.0;
             if (Double.isNaN(cap) || now <= cap * 1.1) {
                 if (Double.isNaN(remain0)) remain0 = now + (zero ? parts() : 0);
-                else if (parked && now > remain + 40 || now > remain + JUMP) charged += now - remain;
+                else if (parked && now > remain + 40 || now > remain + JUMP) remain0 += now - remain;
                 remain = now;
             }
         }
 
-        if (!Double.isNaN(remain0)) { used = fine(remain0 + charged - remain); by = "remain"; }
+        if (!Double.isNaN(remain0)) { used = fine(remain0 - remain); by = "remain"; }
         else if (!Double.isNaN(total)) { used = total; by = "total"; }
         else if (!Double.isNaN(soc0) && !Double.isNaN(cap)) { used = (soc0 - soc) / 100 * cap; by = "soc"; }
     }

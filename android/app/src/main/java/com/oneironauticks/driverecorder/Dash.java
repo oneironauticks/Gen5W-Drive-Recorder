@@ -44,6 +44,8 @@ public final class Dash {
     }
     /** Keep the cluster value and refresh only the energy we measured (Wh): it is measured more often while the screen is visible */
     public void own(double own) { this.own = own; }
+    /** The energy we measured (Wh), whatever the cluster says. NaN if there is none */
+    public double own() { return own; }
     /** A new part begins. While our own measurement has not started, a part of a few hundred meters counts as nothing used: otherwise the whole drive would stay unknown. */
     private void leg(double distance) { double u = used(distance); if (!Double.isNaN(u) || distance - at > 300) base = u; at = distance; own0 = Double.isNaN(own) ? 0 : own; raw = -1; }
 
