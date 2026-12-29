@@ -4,7 +4,7 @@ English | [한국어](README.ko.md)
 
 Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly on Hyundai and Kia gen5w head units and records where you drove, how you drove and how much energy you used. You don't need a phone or a server, and your recordings stay in the car. It doesn't record video.
 
-![Drive](native/doc/night-3d-en.png)
+![Drive](docs/pictures/night-3d-en.png)
 
 ## What it does
 
@@ -16,19 +16,19 @@ Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly o
 - Keeps drawing your route in tunnels where GPS drops out, using the car's speed and the roads on the map.
 
 ### History
-![History](native/doc/history-en.png)
+![History](docs/pictures/history-en.png)
 
 Open any past drive to see its route, efficiency, energy use and altitude graph. You can select several drives and delete them together.
 
 To send a drive to your phone, connect the phone to the car's hotspot and scan the QR code on the screen. You get a photo (JPG) or a GPX file, and you can hide the 500 m around the start and the end.
 
 ### Efficiency
-![Efficiency](native/doc/efficiency-en.png)
+![Efficiency](docs/pictures/efficiency-en.png)
 
 See how your efficiency over the last week, month or year compares with the period before it. Tap the graph to see the numbers for that day.
 
 ### Map
-![Map](native/doc/map-en.png)
+![Map](docs/pictures/map-en.png)
 
 The app uses OpenStreetMap maps stored in the car, so you don't need internet while driving. There are maps for 401 regions around the world. You can add them over Wi-Fi or from USB, and the app tells you when a newer version is out.
 

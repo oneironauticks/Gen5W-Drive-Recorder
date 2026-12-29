@@ -36,7 +36,7 @@ export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
 | `package-version` | 숫자와 점만 씁니다 |
 | `short-desc`, `changelog` | 64자까지. `changelog`에는 이번 버전에서 바뀐 점을 한 줄로 쓰고, 없어도 됩니다 |
 | `detailed-desc` | 256자까지 |
-| `favicon` | `icon.png`. NEMESIS Manager에 나오는 아이콘입니다. 빌드할 때 앱 아이콘 `native/app/src/main/res/drawable-hdpi/icon.png`(162 x 162)를 복사하므로 그 파일만 바꾸면 됩니다. 원본 그림은 `native/doc/icon.svg`입니다 |
+| `favicon` | `icon.png`. NEMESIS Manager에 나오는 아이콘입니다. 빌드할 때 앱 아이콘 `native/app/src/main/res/drawable-hdpi/icon.png`(162 x 162)를 복사하므로 그 파일만 바꾸면 됩니다. 원본 그림은 `docs/pictures/icon.svg`입니다 |
 | `os` | 앱을 확인한 펌웨어. NEMESIS가 `ro.build.product`와 비교하는데, 이 값에는 SW 정보의 `S5W_M` 자리에 `0000`이 들어 있으므로 그 자리에 `*`를 씁니다. 여러 개면 쉼표로 잇습니다 |
 | `models` | 차종. NEMESIS가 `/system/onebin`에 있는 차 폴더의 이름(`cvev_kr` 등)과 비교합니다. `EV6`는 사람이 알아보라고 적은 것입니다 |
 | `depends` | 쓰지 않습니다. `[setting.N]`처럼 1.18.0에 새로 생긴 기능을 쓰게 되면 `usb-handler@>=1.18.0`을 넣습니다 |

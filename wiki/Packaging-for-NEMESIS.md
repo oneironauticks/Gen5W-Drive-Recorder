@@ -36,7 +36,7 @@ These rules apply to `native/nemesis/pkg/NEMESIS.data`:
 | `package-version` | Only numbers joined by dots |
 | `short-desc`, `changelog` | Up to 64 characters. `changelog` is an optional line about what changed in this version |
 | `detailed-desc` | Up to 256 characters |
-| `favicon` | `icon.png`, the icon in NEMESIS Manager. The build copies it from the app's own icon, `native/app/src/main/res/drawable-hdpi/icon.png` (162 x 162), so replace only that file. The drawing is `native/doc/icon.svg` |
+| `favicon` | `icon.png`, the icon in NEMESIS Manager. The build copies it from the app's own icon, `native/app/src/main/res/drawable-hdpi/icon.png` (162 x 162), so replace only that file. The drawing is `docs/pictures/icon.svg` |
 | `os` | The firmware the app was tested on. NEMESIS compares it with `ro.build.product`, which has `0000` where SW Info shows `S5W_M`, so write `*` there. Separate several with commas |
 | `models` | The car. NEMESIS compares it with the name of the car's folder in `/system/onebin`, such as `cvev_kr`. `EV6` is only there for people to read |
 | `depends` | Leave it out. If you start using something new in 1.18.0, such as `[setting.N]`, write `usb-handler@>=1.18.0` |
