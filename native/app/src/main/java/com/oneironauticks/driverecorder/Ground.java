@@ -296,7 +296,7 @@ final class Ground {
         if (live) { me.put(faces[old ? 2 : still ? 1 : 0], x, y, still ? 0 : (float) dir); if (settled > 0) link(); }
         boolean more = live && p < 1;
         rate = (Math.hypot(x1 - x0, y1 - y0) * Tile.SIZE * Math.pow(2, z) + Math.toRadians(Math.abs(dir1 - dir0)) * (mode == NORTH || whole || free ? 100 : 900)) / span; eased = spin = false;       // up to the speed at which a place 900 pixels from the center turns
-        double mx = (left - right) / width, my = whole && !live ? 0.013 + top / height : mode == NORTH || whole ? 0.06 : mode == AHEAD ? 0.36 : 0.44, lean = mode == DEEP && !whole ? TILT : 0;
+        double mx = (left - right) / width, my = whole && !live ? 0.053 + top / height : mode == NORTH || whole ? 0.06 : mode == AHEAD ? 0.36 : 0.44, lean = mode == DEEP && !whole ? TILT : 0;
         if (free) {                                            // a map moved by hand: the picture is the same if my position is unchanged (positions come every 1 second even when standing)
             Object face = !live ? null : faces[old ? 2 : still ? 1 : 0]; if (more || x != sawX || y != sawY || dir != sawDir || face != sawFace) map.updateMap(true);
             sawX = x; sawY = y; sawDir = dir; sawFace = face; return more;
@@ -304,7 +304,7 @@ final class Ground {
         double tx = x, ty = y, tz = zoom;
         if (whole && way.count > (live ? 1 : 0)) {
             tx = (way.west + way.east) / 2; ty = (way.north + way.south) / 2;
-            tz = Math.max(FAR - 1, Math.min(16, Math.log(Math.min((width - left - right - 112) / Math.max(way.east - way.west, 1e-9), (height - 190 - top) / Math.max(way.south - way.north, 1e-9)) / Tile.SIZE) / Math.log(2)));
+            tz = Math.max(FAR - 1, Math.min(16, Math.log(Math.min((width - left - right - 112) / Math.max(way.east - way.west, 1e-9), (height - (live ? 190 : 215) - top) / Math.max(way.south - way.north, 1e-9)) / Tile.SIZE) / Math.log(2)));
         } else if (!live) return false;                        // the route is being fetched, or the record has no points
         boolean hop = jump; if (jump) { jump = false; wasWhole = whole; z = tz; turn = aim(); offX = offY = 0; tilt = -1; }       // another route was opened: do not fly to a far place
         if (wasWhole != whole) { offX += lookX - tx; offY += lookY - ty; wasWhole = whole; }       // the target changed: move there from what was shown until now

@@ -131,7 +131,7 @@ final class Deck {
         final int mine = ++looks; final IRenderTheme[] made = { null };
         host.work(new Runnable() { @Override public void run() { made[0] = Ground.theme(xml, s.night); } }, new Runnable() { @Override public void run() { if (mine == looks) ground.look(made[0], s.night, s.speeds); } });
     }
-    private void ends(Skin s) { ends = new Bitmap[] { Skin.end(true, s.night), Skin.end(false, s.night) }; }
+    private void ends(Skin s) { ends = new Bitmap[] { s.end(true), s.end(false) }; }
     private org.oscim.backend.canvas.Bitmap mark(int i) { return new AndroidBitmap(ends[i]); }
     void valet(boolean on) { if (v.valetOn == on) return; v.valetOn = on; share.shut(); show(list.picked); }
     void map(File f, long made) { ground.open(f, made); if (tools.map != ground.hasMap()) { tools.map = ground.hasMap(); host.redraw(tools); } }

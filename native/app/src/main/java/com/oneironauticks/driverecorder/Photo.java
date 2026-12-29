@@ -43,7 +43,7 @@ final class Photo {
     private void map(Trip t, int from, int to, boolean marks, final Tiles tiles) {
         double[] px = new double[to - from], py = new double[to - from]; double a = 1, b = 0, d = 1, e = 0;
         for (int i = from; i < to; i++) { double k = Math.sin(Math.toRadians(t.la[i] / 1e6)), x = px[i - from] = t.lo[i] / 360e6 + 0.5, y = py[i - from] = 0.5 - Math.log((1 + k) / (1 - k)) / (4 * Math.PI); a = Math.min(a, x); b = Math.max(b, x); d = Math.min(d, y); e = Math.max(e, y); }
-        final double size = Math.min(Math.min((W - 112) / Math.max(b - a, 1e-9), (MAP - 56 - 92) / Math.max(e - d, 1e-9)), TILE * 65536.0), left = (a + b) / 2 * size - W / 2.0, top = (d + e) / 2 * size - (MAP + 56 - 92) / 2.0;       // the lower 92 are for the scale
+        final double size = Math.min(Math.min((W - 112) / Math.max(b - a, 1e-9), (MAP - 80 - 92) / Math.max(e - d, 1e-9)), TILE * 65536.0), left = (a + b) / 2 * size - W / 2.0, top = (d + e) / 2 * size - (MAP + 80 - 92) / 2.0;       // the upper 80 are for the marks, which stand on the route, the lower 92 for the scale
         final int z = (int) Math.max(6, Math.min(17, Math.round(Math.log(size / TILE) / Math.log(2) - 0.25))), n = 1 << z; final double one = size / n; final String theme = s.night ? "dark" : "light";
         final java.util.List<int[]> all = new java.util.ArrayList<>(); for (int y = Math.max(0, (int) (top / one)); y < n && y * one - top < MAP; y++) for (int x = Math.max(0, (int) (left / one)); x < n && x * one - left < W; x++) all.add(new int[] { x, y });
         final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger(); final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -64,7 +64,7 @@ final class Photo {
         Path line = new Path(); line.moveTo(x[0], y[0]); for (int i = 1; i < m; i++) line.lineTo(x[i], y[i]); q.setStrokeWidth(14); q.setColor(s.night ? 0xff0f1217 : 0xffffffff); c.drawPath(line, q);
         q.setStrokeWidth(8);
         for (int i = 1; i < m; ) { int band = band(t.v[from + i]); Path run = new Path(); run.moveTo(x[i - 1], y[i - 1]); while (i < m && band(t.v[from + i]) == band) { run.lineTo(x[i], y[i]); i++; } q.setColor(s.speeds[band]); c.drawPath(run, q); }
-        q.setStyle(Paint.Style.FILL); if (marks) { Skin.end(c, x[0], y[0], true, s.night); Skin.end(c, x[m - 1], y[m - 1], false, s.night); }
+        q.setStyle(Paint.Style.FILL); if (marks) { s.end(c, x[0], y[0], true); s.end(c, x[m - 1], y[m - 1], false); }
 
         double metre = size / ZOOM * Math.cosh(Math.PI * (1 - 2 * (top + MAP / 2.0) / size)) / 40075017; int far = 20; for (int k : new int[] { 200000, 100000, 50000, 20000, 10000, 5000, 3000, 2000, 1000, 500, 200, 100, 50, 20 }) if (k * metre <= 155) { far = k; break; }
         float low = MAP / ZOOM - 26, end = 24 + (float) (far * metre); int grey = s.night ? 0xcce6edf3 : 0xcc1b2127; Path bar = new Path(); bar.moveTo(24, low - 8); bar.lineTo(24, low); bar.lineTo(end, low); bar.lineTo(end, low - 8);

@@ -117,14 +117,46 @@ final class Skin {
 
     /** A switch: 68 x 38 */
     void toggle(Canvas c, float x, float y, boolean on) { box(c, x, y, 68, 38, 19, on ? brand : track); dot(c, x + (on ? 49 : 19), y + 19, 15, 0xffffffff); }
-    /** Start (round dot) and destination (square) of a past route. In the middle of the grid of 24 */
-    static Bitmap end(boolean start, boolean night) {
-        Bitmap b = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888); end(new Canvas(b), 12, 12, start, night); return b;
+
+    // ---- start and destination ----
+    /** Marks of a past route in the speed colors of the route: a pin with a steering wheel, a checkered flag. The foot marks the place and is in the middle of the bitmap */
+    Bitmap end(boolean start) { Bitmap b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888); end(new Canvas(b), 48, 48, start); return b; }
+    /** The marks reach at most 40 up from the place and 28 to the right */
+    void end(Canvas c, float x, float y, boolean start) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); float k = start ? .7f : .55f, t = .7f / k;       // t: outline and pole are as thick on the smaller flag as on the pin
+        Path body = start ? path("M0 0 C-4 -9 -20 -16 -20 -32 A20 20 0 1 1 20 -32 C20 -16 4 -9 0 0 Z", 1) : cloth(0, 45, 0, 28.5f), pole = new Path();
+        pole.addRoundRect(new RectF(-2 * t, -58 - 2 * t, 2 * t, 2 * t - 1), 2 * t, 2 * t, Path.Direction.CW);
+        c.save(); c.translate(x, y); c.scale(k, k);
+        p.setColor(0x730c0824); c.drawOval(new RectF(-8, -3.4f, 8, 3.4f), p);
+        Path all = new Path(body); if (!start) all.addPath(pole);
+        p.setStyle(Paint.Style.FILL_AND_STROKE); p.setStrokeJoin(Paint.Join.ROUND);
+        if (!night) { c.translate(0, 1.5f); p.setColor(0x420c0824); p.setStrokeWidth(5 * t + 3); c.drawPath(all, p); c.translate(0, -1.5f); }       // a white outline does not stand off the light map without a shadow
+        p.setColor(night ? 0xff0f1217 : 0xffffffff); p.setStrokeWidth(5 * t); c.drawPath(all, p);
+        p.setStyle(Paint.Style.FILL);
+        if (start) wheel(c, p, body);
+        else {
+            p.setColor(0xffffffff); c.drawPath(body, p);
+            for (int i = 0; i < 5; i++) for (int j = i % 2; j < 3; j += 2) { p.setColor(speeds[i]); c.drawPath(cloth(9 * i, 9 * i + 9, 9.5f * j, 9.5f * j + 9.5f), p); }
+            p.setColor(night ? 0xffffffff : 0xff1b2127); c.drawPath(pole, p);
+        }
+        c.restore();
     }
-    static void end(Canvas c, float x, float y, boolean start, boolean night) {
-        int halo = night ? 0xff0f1217 : 0xffffffff, ink = night ? 0xffffffff : 0xff1b2127; Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        if (start) { p.setColor(ink); c.drawCircle(x, y, 10, p); p.setColor(halo); c.drawCircle(x, y, 6, p); }
-        else { p.setColor(halo); c.drawRect(x - 10.5f, y - 10.5f, x + 10.5f, y + 10.5f, p); p.setColor(ink); c.drawRect(x - 8, y - 8, x + 8, y + 8, p); }
+    /** The pin's face. The rim runs through the speed colors from the lower left over the top to the lower right */
+    private void wheel(Canvas c, Paint p, Path body) {
+        p.setShader(new LinearGradient(0, -52, 0, 0, 0xff8f81ff, 0xff5140d6, Shader.TileMode.CLAMP)); c.drawPath(body, p); p.setShader(null);
+        p.setStyle(Paint.Style.STROKE); p.setColor(0xffffffff); p.setStrokeWidth(2.4f); c.drawPath(body, p);
+        p.setStyle(Paint.Style.FILL); c.translate(0, -32); c.drawCircle(0, 0, 18, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(6.4f); RectF rim = new RectF(-13.2f, -13.2f, 13.2f, 13.2f); int dark = 0xff2a2440;
+        p.setColor(dark); c.drawArc(rim, 54, 72, false, p);
+        for (int i = 0; i < 5; i++) { p.setColor(speeds[i]); c.drawArc(rim, 125.4f + 57.6f * i, 58.8f, false, p); }
+        p.setColor(dark); p.setStrokeWidth(3.6f); c.drawLine(-10.4f, 0, 10.4f, 0, p); c.drawLine(0, 0, 0, 10.4f, p);
+        p.setStyle(Paint.Style.FILL); c.drawCircle(0, 0, 4, p);
+    }
+    /** A piece of the waving flag: x from a to b, height from top to low below its upper edge */
+    private static Path cloth(float a, float b, float top, float low) {
+        Path q = new Path(); int n = Math.round((b - a) / 2.25f);
+        for (int i = 0; i <= 2 * n + 1; i++) { float x = a + (b - a) * (i <= n ? i : 2 * n + 1 - i) / n, y = -57 + 3.2f * (float) Math.sin(x / 45 * 2 * Math.PI) + (i <= n ? top : low); if (i == 0) q.moveTo(x, y); else q.lineTo(x, y); }
+        q.close(); return q;
     }
 
     // ---- my position ----

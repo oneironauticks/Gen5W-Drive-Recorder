@@ -406,7 +406,7 @@ abstract class Hud {
                 button(c, me ? "me" : "whole", r - wide, h - 126, wide, me ? Skin.LOCATE : Skin.WHOLE, t);
             }
         }
-        /** How much more room the map leaves at the top while the one-line summary (bottom end 120) is up: the marks at the ends of the route stay 24 pixels away from the card */
+        /** How much more room the map leaves at the top while the one-line summary (bottom end 120) is up: the marks at the ends of the route (40 high) stay clear of the card */
         static final int BRIEF = 45;
         /** Where the handle goes when the right side is folded (from the right end of the window). Left of the button that opens the stock panel (edge), clear of its touch margin */
         static final int STOCK = 134;
