@@ -78,9 +78,9 @@ def check():
     if bad: raise Stop('위의 "없음"을 갖춘 뒤에 빌드한다')
 
 # ---- maps ----
-# Continents, and countries whose maps are split into states or regions. A country comes right after its continent. Same folders as on the server
-AREAS = {'asia': '아시아', 'asia/japan': '일본', 'asia/china': '중국', 'asia/india': '인도', 'asia/indonesia': '인도네시아', 'australia-oceania': '오세아니아', 'europe': '유럽', 'europe/germany': '독일', 'europe/france': '프랑스',
-    'europe/italy': '이탈리아', 'europe/spain': '스페인', 'europe/netherlands': '네덜란드', 'europe/united-kingdom': '영국', 'russia': '러시아', 'north-america': '북아메리카', 'north-america/us': '미국', 'north-america/canada': '캐나다', 'central-america': '중앙아메리카', 'south-america': '남아메리카', 'south-america/brazil': '브라질', 'africa': '아프리카'}
+# Continents, and countries whose maps are split into states or regions. A country comes right after its continent. Same folders as on the server. The app shows them too (World.java)
+NAMES = json.loads((ASSETS / 'areas.json').read_text(encoding='utf-8'))
+AREAS = {a['path']: a['name'] for a in NAMES}
 def area(r): return r['path'].rsplit('/', 1)[0]
 def regions(): return json.loads((ASSETS / 'regions.json').read_text(encoding='utf-8'))
 def head(f):
@@ -274,7 +274,7 @@ def inspect():
     if signer(java) not in run(java / 'bin' / ('java' + EXE), '-jar', tools / 'lib/apksigner.jar', 'verify', '--print-certs', APK).stdout.lower(): raise Stop('APK가 이 컴퓨터의 키로 서명되지 않았다')
     with zipfile.ZipFile(APK) as z:
         if any(b'FakeDrive' in z.read(n) for n in z.namelist() if re.fullmatch(r'classes\d*\.dex', n)): raise Stop('가짜 GPS가 든 APK다')
-        lost = {'assets/shaders/line_aa_proj.glsl', 'assets/shaders/base_shader.glsl', 'assets/map/dark.xml', 'assets/map/light.xml', 'assets/map/regions.json', 'assets/map/borders.bin', 'assets/fonts/DriveSans-Regular.ttf', 'assets/fonts/OFL.txt', 'assets/legal/THIRD_PARTY_NOTICES.md', 'assets/legal/LICENSE', 'assets/legal/licenses/LGPL-3.0.txt', 'assets/legal/licenses/GPL-3.0.txt', 'assets/legal/licenses/Apache-2.0.txt', 'lib/armeabi-v7a/libvtm-jni.so'} - set(z.namelist())
+        lost = {'assets/shaders/line_aa_proj.glsl', 'assets/shaders/base_shader.glsl', 'assets/map/dark.xml', 'assets/map/light.xml', 'assets/map/regions.json', 'assets/map/areas.json', 'assets/map/borders.bin', 'assets/fonts/DriveSans-Regular.ttf', 'assets/fonts/OFL.txt', 'assets/legal/THIRD_PARTY_NOTICES.md', 'assets/legal/LICENSE', 'assets/legal/licenses/LGPL-3.0.txt', 'assets/legal/licenses/GPL-3.0.txt', 'assets/legal/licenses/Apache-2.0.txt', 'lib/armeabi-v7a/libvtm-jni.so'} - set(z.namelist())
         if lost: raise Stop(f'APK에 없다: {sorted(lost)}')
     if not framework(): print('건너뜀: 차의 프레임워크와 대조(system/framework가 이 컴퓨터에 없다)')
     elif subprocess.run([sys.executable, str(HERE / 'tools/oncar.py'), str(APK)], env={**os.environ, 'ANDROID_HOME': str(sdk()), 'PYTHONUTF8': '1'}).returncode: raise Stop('차에 없는 것을 부른다')

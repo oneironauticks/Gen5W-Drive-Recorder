@@ -132,6 +132,8 @@ public final class Recorder implements LocationListener {
     public void setListener(Listener l) { listener = l; }
     /** The last position received { latitude, longitude }, or null if there is none yet. Used to choose the map of the right country. */
     double[] where() { TripMeter.Fix f = lastFix; return f == null ? null : new double[] { f.lat, f.lon }; }
+    /** The same, or while there is none yet the last position from before the ignition was off. null if there has never been one. */
+    double[] kept() { String[] at = place().split(","); return at.length < 2 ? null : new double[] { Integer.parseInt(at[0]) / 1e6, Integer.parseInt(at[1]) / 1e6 }; }
     public boolean auto() { return !"0".equals(prefs.getString("auto", "1")); }
 
     /** Starts receiving positions. May be called several times. */

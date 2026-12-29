@@ -31,13 +31,14 @@ import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.CRC32;
 
 /**
- * Downloads only the map of the country we are in, and only over Wi-Fi. A person has to press the button.
+ * Downloads the map of the country we are in, or maps a person chose from the list of all maps (queue), one after another and only over Wi-Fi. A person has to press the button.
  * Each time Wi-Fi connects, it checks whether the server has a new version of any map here (60 bytes per map). Installed versions are kept in MapLog.
  * Only one thing starts by itself: when there is no map of this place yet, the country is clear, and the Wi-Fi costs no data (first). A map a person deleted does not come back that way.
  *
@@ -76,6 +77,8 @@ public final class MapUpdate {
     private long lack;                            // with the problems "space" (a new map) and "full" (moving one): how many bytes have to be freed
     private String other = "";                    // with problem "space": the storage that was not chosen, if the map fits there
     private boolean copied;                       // the last map came from a USB drive, not from the server
+    private boolean going;                        // the queue goes on by itself. Off after a stop, after a failure, and while the Wi-Fi may cost data after it had dropped
+    private Region dropped;                       // taken off the queue while it was being downloaded: what is here of it is deleted when the worker has stopped
 
     private MapUpdate(Application app) {
         this.app = app;
@@ -88,7 +91,7 @@ public final class MapUpdate {
         t.start();
         h = new Handler(t.getLooper());
         app.registerReceiver(new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { h.post(network); } }, new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
-        h.post(new Runnable() { @Override public void run() { files.tidy(); noteOwned(); pick(); } });
+        h.post(new Runnable() { @Override public void run() { files.tidy(); noteOwned(); going = queue().contains(prefs.getString("wanted", "")); pick(); } });
     }
 
     public void setListener(Listener l) { listener = l; h.removeCallbacks(look); if (l != null) h.post(look); }
@@ -103,8 +106,16 @@ public final class MapUpdate {
                 case "mapLook": if (problem.equals("full")) problem = ""; tell(); break;       // the free space may have changed
                 case "mapDelete": delete(arg.split(",")); break;
                 case "mapCheck": check(false); break;
-                case "mapStart": want(true); start(); break;
-                case "mapPause": want(false); stop = true; if (worker == null) set("paused"); break;
+                case "mapStart": if (queue().contains(region.id)) going = true; want(true); start(); break;
+                case "mapPause": going = false; want(false); stop = true; if (worker == null) set("paused"); break;
+                case "mapGets": {                 // maps chosen from the list. They wait if something is being done now
+                    String half = prefs.getString("wanted", "");
+                    if (!half.isEmpty()) line(half, true);          // a download that was cut off comes first
+                    for (String id : arg.split(",")) line(id, true);
+                    going = true; next(); tell(); break;
+                }
+                case "mapQueue": going = true; next(); tell(); break;                 // go on after a stop
+                case "mapDrop": drop(arg); break;
                 case "mapUsb": copy(); break;
                 case "mapInto":                   // the storage for new maps, "" for the one with more room
                     files.into = arg; prefs.edit().putString("into", arg).commit();
@@ -117,12 +128,14 @@ public final class MapUpdate {
                     if (worker == null) files.once = "";
                     break;
                 case "mapMove": { Region r = Region.byId(app, arg); if (r != null) move(r); break; }
-                case "mapRegion": if (worker == null && Region.byId(app, arg) != null) { prefs.edit().putString("region", arg).commit(); want(false); pick(); tell(); } break;
-                case "mapGet":                    // choose a country on the drive screen and download it at once
-                    if (worker != null || Region.byId(app, arg) == null) break;
+                case "mapRegion": if (worker == null && Region.byId(app, arg) != null) { prefs.edit().putString("region", arg).commit(); going = false; want(false); pick(); tell(); } break;
+                case "mapGet": {                  // choose a country on the drive screen and download it at once
+                    Region r = Region.byId(app, arg);
+                    if (worker != null || r == null) break;
                     prefs.edit().putString("region", arg).commit(); pick();
-                    if (region != null && region.id.equals(arg)) { want(true); start(); } else tell();
+                    aim(r); want(true); start();
                     break;
+                }
                 case "mapUpdate": {               // a new version for one of the maps here. It need not be the map of this place
                     Region r = Region.byId(app, arg);
                     if (worker == null && r != null && files.file(r).length() > 0) { aim(r); want(true); start(); }
@@ -134,25 +147,59 @@ public final class MapUpdate {
     }
 
     // ---- which country ----
-    /** The maps for this place. If the position is not known yet: the last country, or on the first run the countries whose maps are in the car or on a USB drive. */
+    /** The maps for this place, by the position now or the last one from before the ignition was off. If there has never been a position: the map that is here, or those on a USB drive. With several here there is no telling which. */
     private List<Region> here() {
-        double[] at = Recorder.get(app).where();
+        double[] at = Recorder.get(app).kept();
         if (at != null) return Region.at(app, at[0], at[1]);
         List<Region> l = new ArrayList<>();
-        Region last = Region.byId(app, prefs.getString("last", ""));
-        if (last != null) l.add(last);
-        else { Set<String> have = files.owned(); have.addAll(files.onUsb()); for (Region r : Region.all(app)) if (have.contains(r.id)) l.add(r); }
+        Set<String> own = files.owned(), have = own.isEmpty() ? files.onUsb() : own;
+        if (own.size() < 2) for (Region r : Region.all(app)) if (have.contains(r.id)) l.add(r);
         return l;
     }
-    /** The map that fits where we are. If an update of another country's map was interrupted, finish that first. If there is no map of this place at all, this place comes first. */
+    /** The map that fits where we are. A chosen map that was interrupted is finished first, and so is an update of another country's map, unless there is no map of this place at all. */
     private void pick() {
         if (worker != null) return;
         Set<String> owned = files.owned();
-        local = Region.choose(here(), prefs.getString("region", ""), owned);
-        if (local != null) prefs.edit().putString("last", local.id).commit();
+        local = Region.choose(here(), prefs.getString("region", ""), prefs.getString("last", ""), owned);
+        if (local != null && Recorder.get(app).kept() != null) prefs.edit().putString("last", local.id).commit();
         Region half = Region.byId(app, prefs.getString("wanted", ""));
-        Region now = half != null && owned.contains(half.id) && (local == null || owned.contains(local.id)) ? half : local;
+        Region now = half != null && (queue().contains(half.id) || owned.contains(half.id) && (local == null || owned.contains(local.id))) ? half : local;
         if (now != region) aim(now);
+    }
+
+    // ---- maps chosen from the list ----
+    /** Maps still to download, in order, the one being downloaded included. Remembered, so it goes on after the app was closed. */
+    private List<String> queue() {
+        List<String> l = new ArrayList<>();
+        for (String id : prefs.getString("queue", "").split(",")) if (Region.byId(app, id) != null) l.add(id);
+        return l;
+    }
+    /** Puts a map at the end of the queue, or takes it out. The download thread calls it too. */
+    private synchronized void line(String id, boolean in) {
+        List<String> l = queue();
+        if (in ? l.contains(id) || !l.add(id) : !l.remove(id)) return;
+        StringBuilder b = new StringBuilder();
+        for (String s : l) b.append(s).append(',');
+        prefs.edit().putString("queue", b.toString()).commit();
+    }
+    /** On to the first map of the queue. */
+    private void next() {
+        List<String> l = queue();
+        if (worker != null || !going || l.isEmpty()) return;
+        aim(Region.byId(app, l.get(0))); want(true); start();
+    }
+    /** Takes a map off the queue and deletes what is here of its download. A map that is already here stays. */
+    private void drop(String id) {
+        Region r = Region.byId(app, id);
+        if (r == null || !queue().contains(id)) return;
+        line(id, false);
+        SharedPreferences.Editor e = prefs.edit().putBoolean("gone." + id, true);
+        if (prefs.getString("wanted", "").equals(id)) e.putString("wanted", "");
+        e.commit();
+        if (region == r && worker != null) { stop = true; dropped = r; tell(); return; }
+        files.part(r).delete();
+        if (region == r) aim(r);
+        pick(); next(); tell();
     }
     /** Deletes these maps and what is unfinished of them, except the one being worked on now. */
     private void delete(String[] ids) {
@@ -161,6 +208,7 @@ public final class MapUpdate {
             boolean mine = region != null && region.id.equals(id);
             if (id.isEmpty() || mine && worker != null && !state.equals("checking")) continue;
             boolean had = files.owned().contains(id), ok = tiles.delete(id);
+            line(id, false);
             Log.i(TAG, "deleted " + id + (ok ? "" : ", something is left")); all &= ok;
             SharedPreferences.Editor e = prefs.edit().putBoolean("gone." + id, true).remove("etag." + id);
             if (prefs.getString("wanted", "").equals(id)) e.putString("wanted", "");
@@ -231,7 +279,7 @@ public final class MapUpdate {
             online = on;
             if (!on && worker != null) stop = true;                                                     // cut off during the download
             else if (on && worker == null && state.equals("waiting") && wanted() && !metered() && Engine.runtime() != null) start();
-            else if (on && worker == null && state.equals("waiting") && metered()) { problem = ""; set("paused"); }     // it does not resume by itself, so show the resume button
+            else if (on && worker == null && state.equals("waiting") && metered()) { problem = ""; going = false; set("paused"); }     // it does not resume by itself, so show the resume button
             else if (on && first()) { want(true); start(); }
             else if (on) autoCheck();
             tell();
@@ -240,8 +288,9 @@ public final class MapUpdate {
 
     /** Whether it may download without asking. After a stop or a failure (state is not idle), wait for a person to press. */
     private boolean first() {
+        double[] at = Recorder.get(app).where();
         return region != null && state.equals("idle") && region == local && files.file(region).length() == 0 && !prefs.getBoolean("gone." + region.id, false) && Engine.runtime() != null
-                && Recorder.get(app).where() != null && here().size() == 1 && !metered();
+                && at != null && region.has(at[0], at[1]) && here().size() == 1 && !metered();
     }
 
     /** For tests: look again right now. */
@@ -340,7 +389,7 @@ public final class MapUpdate {
             long[] head = Region.header(part);
             tiles.replace(r, part);
             learned(r, head); note(r, head, System.currentTimeMillis(), "wifi");
-            want(false);
+            want(false); line(r.id, false);
             done = 0;
             return "idle";
         } });
@@ -402,7 +451,7 @@ public final class MapUpdate {
             tiles.replace(r, to);
             prefs.edit().remove("gone." + r.id).commit();
             note(r, head, System.currentTimeMillis(), "usb");
-            want(false);
+            want(false); line(r.id, false);
             if (!fresh(r, head)) files.part(r).delete();             // the rest of a download is not needed any more
             done = 0; total = 0;
             return "idle";
@@ -424,8 +473,13 @@ public final class MapUpdate {
             final String end = next;
             h.post(new Runnable() { @Override public void run() {
                 worker = null; files.once = "";
-                if (!end.equals("moved")) { set(end); return; }
-                aim(region); pick(); network.run();                  // back to the map of this place, and to a download that had been paused
+                boolean off = dropped != null, moved = end.equals("moved");
+                if (off) { files.part(dropped).delete(); dropped = null; }
+                if (end.equals("failed")) going = false;
+                if (moved || off) aim(region); else set(end);
+                if (moved || off || end.equals("idle")) pick();      // back to the map of this place, or to a download that was cut off
+                if (!end.equals("failed") && !end.equals("waiting")) next();
+                if (moved) network.run(); else tell();
             } });
         } };
         worker.start();
@@ -449,8 +503,8 @@ public final class MapUpdate {
 
     // ---- to the screen ----
     /** Versions of one map: the one here (date), the one on the server (newDate), the install record (at, from, prev = the version before). */
-    private JSONObject version(Region r, long[] own) throws JSONException {
-        JSONObject o = new JSONObject().put("id", r.id).put("name", r.name());
+    private JSONObject version(JSONObject o, Region r, long[] own) throws JSONException {
+        o.put("id", r.id).put("name", r.name());
         if (own != null) {
             o.put("date", own[0]).put("size", own[1]);
             List<MapLog.Entry> past = log.of(r.id);
@@ -462,13 +516,14 @@ public final class MapUpdate {
         return o.put("mb", size > 0 ? Math.round(size / 1e6) : r.mb);
     }
     private void set(String s) { state = s; Log.i(TAG, s + " " + problem + " " + done); tell(); }
-    /** Everything that takes up space: every map with its version, what deleting it frees (bytes), where it is, the unfinished part, and whether we are inside it (near). */
-    private JSONArray held() throws JSONException {
-        JSONArray l = new JSONArray(); double[] at = Recorder.get(app).where();
-        for (String id : files.kept()) {
+    /** The queue, then everything else that takes up space: every map with its version, what deleting it frees (bytes), where it is, the unfinished part, its place in the queue from 1 (next), and whether we are inside it (near). */
+    private JSONArray held(List<Region> near) throws JSONException {
+        JSONArray l = new JSONArray(); List<String> next = queue();
+        Set<String> all = new LinkedHashSet<>(next); all.addAll(files.kept());
+        for (String id : all) {
             Region r = Region.byId(app, id);
-            JSONObject o = r != null ? version(r, Region.header(files.file(r))).put("part", files.part(r).length()) : new JSONObject().put("id", id).put("name", id);      // a map that is no longer on the list can still be deleted
-            l.put(o.put("bytes", files.bytes(id)).put("in", files.storage(id)).put("near", r != null && (at == null ? r == local : r.has(at[0], at[1]))));
+            JSONObject o = r != null ? version(new JSONObject(), r, Region.header(files.file(r))).put("part", files.part(r).length()) : new JSONObject().put("id", id).put("name", id);      // a map that is no longer on the list can still be deleted
+            l.put(o.put("bytes", files.bytes(id)).put("in", files.storage(id)).put("next", next.indexOf(id) + 1).put("near", near.contains(r)));
         }
         return l;
     }
@@ -481,17 +536,22 @@ public final class MapUpdate {
         Listener l = listener;
         if (l == null) return;
         try {
+            double[] at = Recorder.get(app).kept();
+            List<Region> here = here(), near = at == null ? new ArrayList<Region>() : here;
+            JSONArray places = new JSONArray(), choices = new JSONArray();
+            for (Region r : near) places.put(r.id);
+            // near: the maps of the place we are at, also while another map is being worked on
+            JSONObject o = new JSONObject().put("near", places).put("held", held(near)).put("storages", storages()).put("into", files.into).put("going", going).put("wifi", wifi()).put("metered", metered()).put("choices", choices);
+            if (at != null) o.put("spot", new JSONArray().put(at[0]).put(at[1]));
             if (region == null) {
-                l.onMap(new JSONObject().put("id", "").put("name", "").put("mb", 0).put("choices", new JSONArray()).put("held", held()).put("storages", storages()).put("into", files.into).put("state", "idle").put("problem", Recorder.get(app).where() == null ? "" : "place")
-                        .put("wifi", wifi()).put("metered", false).put("usb", false).put("done", 0).put("total", 0).toString());
+                l.onMap(o.put("id", "").put("name", "").put("mb", 0).put("state", "idle").put("problem", at == null ? "" : "place").put("usb", false).put("done", 0).put("total", 0).toString());
                 return;
             }
             long[] own = Region.header(files.file(region));
-            JSONArray choices = new JSONArray();
-            for (Region r : here()) choices.put(new JSONObject().put("id", r.id).put("name", r.name()).put("mb", r.mb));
+            if (region == local) for (Region r : here) choices.put(new JSONObject().put("id", r.id).put("name", r.name()).put("mb", r.mb));
             File stick = files.usb(region);
-            JSONObject o = version(region, own).put("lat", region.lat()).put("lon", region.lon()).put("choices", choices).put("held", held()).put("storages", storages()).put("into", files.into).put("state", state).put("problem", problem)
-                    .put("wifi", wifi()).put("metered", metered()).put("usb", stick != null && (own == null || Region.header(stick)[0] > own[0])).put("done", done).put("total", total).put("lack", lack).put("other", problem.equals("space") ? other : "");
+            version(o, region, own).put("away", region != local).put("lat", region.lat()).put("lon", region.lon()).put("state", state).put("problem", problem)
+                    .put("usb", stick != null && (own == null || Region.header(stick)[0] > own[0])).put("done", done).put("total", total).put("lack", lack).put("other", problem.equals("space") ? other : "");
             l.onMap(o.toString());
         } catch (JSONException e) { throw new RuntimeException(e); }
     }

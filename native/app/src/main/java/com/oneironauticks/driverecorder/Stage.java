@@ -145,6 +145,7 @@ public abstract class Stage extends Activity implements Recorder.Listener, Deck.
 
     // ---- from the screens (Deck) ----
     @Override public void map(String what, String arg) { ready.run(); if (maps != null) maps.ask(what, arg); }
+    @Override public World world() { return new World(getApplication()); }
     @Override public void redraw(Hud h) { for (Card c : cards) if (h == null || c.hud == h) c.invalidate(); }
     @Override public void work(final Runnable heavy, final Runnable then) { back.post(new Runnable() { @Override public void run() { heavy.run(); if (then != null) ui.post(then); } }); }
     private volatile int calm = Process.THREAD_PRIORITY_DEFAULT;

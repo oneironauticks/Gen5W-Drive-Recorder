@@ -7,13 +7,13 @@ import drive
 
 WIKI = Path(__file__).resolve().parents[2] / 'wiki'
 SERVER = drive.SERVER                                                                   # read once: the tests point drive.py at a server of their own
-TITLES = {'australia-oceania': 'Australia and Oceania', 'north-america/us': 'United States'}
+TITLES = {a['path']: a['en'] for a in drive.NAMES}
 nation = lambda a: '/' not in a and a != 'russia'                                       # does it contain countries (or else states or regions)
 anchor = lambda t: re.sub(r'[^\w\- ]', '', t.lower()).replace(' ', '-')                 # the name GitHub gives to a heading
 size = lambda mb: ('**{}**' if mb > drive.ONE else '{}').format(f'{mb / 1000:.1f} GB' if mb >= 1000 else f'{mb} MB')
 link = lambda r, L: f"[{size(r['mb'])}]({SERVER}{r['path']})" + ('' if r['path'].endswith(f"/{r['id']}.map") else L['rename'].format(id=r['id']))   # the server's file has another name (Georgia, USA): say how to rename it
 
-EN = dict(rename=', rename the file to `{id}.map`', title=lambda a: TITLES.get(a) or drive.called(a).replace('-', ' ').title(), name=lambda r, a: r['en'].rsplit(', ', 1)[0],
+EN = dict(rename=', rename the file to `{id}.map`', title=lambda a: TITLES[a], name=lambda r, a: r['en'].rsplit(', ', 1)[0],
     count=lambda a, n: f"{n} {'countries and territories' if nation(a) else 'states or regions'}", file='Map-list.md',
     top='English | [한국어](지도-목록)\n\nThese are the {n} maps the app can use. Click the size of a map to download it from the map server. You always get the newest version.\n\nUse the name in the second column in commands and as the file name on a USB drive, for example `./drive.py get norway` or `norway.map`. The [Maps](Maps) page explains the other ways to get maps and how to install them.\n\nA size in **bold** is over 700 MB, so that map may not fit in the car. Sizes change a little with every update.',
     areas='Regions', head='| Region | Name to type | What is in it |', kids='| Map | Name to type | Download |', see='see [{t}](#{k})')

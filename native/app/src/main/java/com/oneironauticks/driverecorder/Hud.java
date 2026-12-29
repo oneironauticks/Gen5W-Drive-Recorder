@@ -94,6 +94,23 @@ abstract class Hud {
         s.box(c, x, y, wide, 60, 22, down && color == s.face ? s.raise : color); if (color == s.face) s.ring(c, x, y, wide, 60, 22);
         s.text(c, text, x + 28, y + 38, 22, Skin.MEDIUM, ink); spot(name, x, y, wide, 60, 5); return x;
     }
+    /** The name in a row of a list: smaller if it is long, and cut if even that is not enough (letters smaller still are hard to read in the car). Returns its end */
+    final float fit(Canvas c, String name, float x, float y, float most, int color) {
+        float k = Math.min(1, most / s.width(name, 22, Skin.MEDIUM));
+        if (k < 0.75f) { k = 0.75f; while (name.length() > 1 && k * s.width(name + "...", 22, Skin.MEDIUM) > most) name = name.substring(0, name.length() - 1); name = name.trim() + "..."; }
+        return s.text(c, name, x, y, 22 * k, Skin.MEDIUM, color);
+    }
+    /** The mark on the map of this place. Returns its width */
+    final float near(Canvas c, float x, float y, boolean seen) {
+        String t = Words.say("현재 위치", "Here"); float wide = s.width(t, 17, Skin.MEDIUM) + 20;
+        if (seen) { s.box(c, x, y, wide, 28, 14, s.tone[0]); s.text(c, t, x + 10, y + 20, 17, Skin.MEDIUM, s.toneIn[0]); }
+        return wide;
+    }
+    /** How far a list between top and low is scrolled: at of end */
+    final void thumb(Canvas c, float top, float low, float at, float end) {
+        if (end <= 0) return;
+        float room = low - top - 12, all = room + 24 + end, tall = Math.max(36, room * (room + 24) / all); s.box(c, w - 18, top + (room - tall) * at / end, 5, tall, 2.5f, s.track);
+    }
     /** Fold handle: attached to the side of the panel, and moves to the edge of the screen when folded */
     final void handle(Canvas c, String name, float x, float mid, boolean right) {
         s.box(c, x, mid - 48, 32, 96, 16, name.equals(pressed) ? s.raise : s.face); s.ring(c, x, mid - 48, 32, 96, 16);

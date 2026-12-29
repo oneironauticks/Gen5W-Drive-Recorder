@@ -55,7 +55,7 @@ final class Shelf extends Hud {
                 : !m.wifi ? Words.say("와이파이에 연결하면 받을 수 있습니다", "Connect to Wi-Fi to download")
                 : m.metered && get ? metered(mb(Math.max(0, (m.total > 0 ? m.total : m.here.mb * 1e6) - m.done))) : "", 20, ink, 0);
     }
-    private static String metered(String mb) { return Words.say("휴대폰 핫스팟이라면 데이터를 약 " + mb + " 씁니다", "Uses about " + mb + " of data on a phone hotspot"); }
+    static String metered(String mb) { return Words.say("휴대폰 핫스팟이라면 데이터를 약 " + mb + " 씁니다", "Uses about " + mb + " of data on a phone hotspot"); }
     static String update(int mb) { return Words.say("업데이트 (" + mb + "MB)", "Update (" + mb + "MB)"); }
     static String waiting() { return Words.say("와이파이가 연결되면 이어서 받습니다", "Continues when Wi-Fi is back"); }
     static String verifying() { return Words.say("받은 지도를 검사하는 중", "Checking the downloaded map"); }
@@ -95,10 +95,10 @@ final class Shelf extends Hud {
     }
     /** How full the storages are, and the way to Depot */
     private void stored(Canvas c, float y) {
-        int n = m.held.length, fresh = 0; for (Atlas.One o : m.held) if (o.have && o.fresh && !o.id.equals(m.here.id)) fresh++;
+        int n = m.stored(), fresh = 0; for (Atlas.One o : m.held) if (o.have && o.fresh && !o.id.equals(m.here.id)) fresh++;
         String t = n == 0 ? Words.say("저장된 지도 없음", "No maps stored") : Words.say("저장된 지도 " + n + "개", n + (n == 1 ? " map stored" : " maps stored")), go = manage(); float wide = s.width(go, 22, Skin.MEDIUM) + 56;
         s.text(c, t, PAD, y + (fresh > 0 ? 38 : 51), 22, Skin.MEDIUM, s.title); if (fresh > 0) s.text(c, Words.say("새 버전 " + fresh + "개", fresh + (fresh == 1 ? " has a new version" : " have new versions")), PAD, y + 64, 18, Skin.MEDIUM, s.toneIn[3]);
-        boolean full = m.problem.equals("space") && m.other.isEmpty(); if (n > 0) Flow.button(c, this, s, "store", go, null, w - PAD - wide, y + 14, wide, full ? s.brand : s.face, full ? 0xffffffff : s.title, true);
+        boolean full = m.problem.equals("space") && m.other.isEmpty(); Flow.button(c, this, s, "store", go, null, w - PAD - wide, y + 14, wide, full ? s.brand : s.face, full ? 0xffffffff : s.title, true);
         Depot.gauges(c, s, m, y + 88, w);
     }
     static String manage() { return Words.say("지도 관리", "Manage maps"); }
@@ -107,7 +107,7 @@ final class Shelf extends Hud {
     static final class Offer extends Hud {
         private Flow flow;
         Offer(Skin s, Live v) { super(s, v); }
-        static boolean wanted(Atlas m) { return m != null && m.known() && !m.here.have && !m.is("checking"); }
+        static boolean wanted(Atlas m) { return m != null && m.known() && !m.away && !m.here.have && !m.is("checking"); }
         /** Works out width and height. most = width available */
         float[] lay(Atlas m, float most) {
             boolean busy = m.busy() || m.is("waiting"); String n = m.here.name;

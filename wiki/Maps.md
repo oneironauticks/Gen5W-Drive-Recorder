@@ -23,7 +23,7 @@ During an update the old map stays until the new one is ready, so the car needs 
 ## Manage and delete maps
 The Map screen shows how much is free on each storage. The purple part of the bar is maps, and the gray part is everything else. The app counts 1 MB as 1,000,000 bytes, so its numbers can be about 5% higher than in other tools.
 
-Press "Manage maps" to see every map in the car with its date, size and storage. The map marked "Here" covers where you are now, and "New version" means there is an update. Press a map to open its page. There you can update it, [move it](#move-a-map) to the other storage or delete it.
+Press "Manage maps" to see every map in the car with its date, size and storage. The map marked "Here" covers where you are now, and "New version" means there is an update. Press a map to open its page. There you can update it, [move it](#move-a-map) to the other storage or delete it. "More maps" lets you [download maps of other places](#download-maps-of-other-places).
 
 To delete a map:
 
@@ -64,7 +64,28 @@ If a car has only one usable storage, "New maps go to" and the move button don't
 
 The first map downloads by itself if only one map covers your location and the Wi-Fi isn't a phone hotspot. If it might be a hotspot, the app tells you how much data the map will use. When a download over a hotspot is interrupted, it waits until you press "Resume download".
 
-The app only offers the map for where you are now. To add another place ahead of time, use USB.
+## Download maps of other places
+You can pick maps for a trip ahead of time, several at once.
+
+1. On the Map screen, press "Manage maps", then "More maps".
+2. Press a region, such as "Europe". Large countries, such as the US, Germany and Japan, open once more and list their states or regions.
+3. Tick the maps you want. What you ticked stays when you go back and open another region.
+4. Press "Download". The maps download one after another in the order you ticked them.
+
+- The place you are in now comes first and is marked "Here". Inside a large country you are in, the other states follow from the nearest to the farthest. Everything else is sorted by name.
+- The bottom line shows how many maps you ticked, their total size and whether they fit. "No room" marks a map that is larger than the space left.
+- New maps go to the storage you set under [New maps go to](#choose-the-storage).
+- You need Wi-Fi to press "Download". On a phone hotspot the maps use your phone's data.
+
+"Manage maps" shows the progress, with the maps still to come marked "In the queue". You can leave the screen or close the app while they download.
+
+- "Pause" stops after what has been downloaded so far, and "Resume" carries on from there.
+- To take a map off the list, press it and then "Do not download".
+- If Wi-Fi drops, the list is kept. On normal Wi-Fi the download carries on by itself when the connection is back. On a phone hotspot it waits until you press "Resume".
+- The list is also kept when the car is turned off. The download carries on after you open the app again.
+- If the storage fills up partway, the download stops and the app shows how much space is missing. Make room and press "Resume".
+
+This screen hasn't been tested in a car yet.
 
 ## Install from USB
 To get a map file, click its size in the [map list](Map-list). The map of South Korea is also in the [latest release](../releases/latest).
