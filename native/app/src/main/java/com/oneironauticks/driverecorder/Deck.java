@@ -93,7 +93,7 @@ final class Deck {
     private boolean none() { return page == PAST ? v.valetOn || list.picked == null : page == MAP && (atlas == null || !atlas.known()); }
     private String why() {
         if (page == PAST) return v.valetOn ? Words.say("발레 모드에서는 지난 기록을 표시하지 않습니다", "Past drives are hidden in valet mode") : list.all == null ? "" : Words.say("아직 저장된 주행이 없습니다", "No saved drives yet");
-        return atlas == null ? Words.say("지도 정보를 읽는 중", "Reading map information") : atlas.problem.isEmpty() ? Words.say("위치를 잡으면 이 나라의 지도를 보여 드립니다", "The map for your country appears once your position is known") : Words.say("이곳의 지도는 아직 준비되지 않았습니다. 주행은 지도 없이 기록됩니다", "There is no map for this area. Drives are recorded without one");
+        return atlas == null ? Words.say("지도 정보를 읽는 중", "Reading map information") : atlas.problem.isEmpty() ? Words.say("현재 위치를 찾으면 이 지역의 지도가 나옵니다", "The map for this area appears once the app finds your location") : Words.say("이 지역은 아직 지도가 없습니다. 주행은 지도 없이도 기록됩니다", "There is no map for this area. Your drives are still recorded");
     }
 
     // ---- managing maps ----

@@ -178,7 +178,7 @@ abstract class Hud {
             energy(c, t, ENERGY);
             altitude(c, t, hills() - 36);
         }
-        private String hint() { return auto ? Words.say("출발하면 기록이 저절로 시작됩니다", "Recording starts when you drive off") : Words.say("기록 시작을 누르면 숫자가 나옵니다", "Press Start recording to see numbers here"); }
+        private String hint() { return auto ? Words.say("출발하면 기록이 자동으로 시작됩니다", "Recording starts when you drive off") : Words.say("기록 시작을 누르면 숫자가 나옵니다", "Press Start recording to see numbers here"); }
 
         // ---- the narrow panel: when the stock right panel is open ----
         /** width of the narrow panel / where the four uses begin (from the energy line) and the height of one row, where the second box begins */
