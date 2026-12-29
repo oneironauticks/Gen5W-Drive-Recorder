@@ -19,12 +19,12 @@ For another car, change `os` and `models` in the same file too. Otherwise NEMESI
 If the ID is the same but the [signing key](Signing-key) is different, the car refuses the update.
 
 ## The NEMESIS packager
-The build uses the packager that comes with NEMESIS, `tools/make_nemesis_package.py`. Set `NEMESIS_SRC` to the `NEMESIS Source/native` folder of the 1.18.0 source:
+The build uses the packager that comes with NEMESIS, `tools/make_nemesis_package.py`. Set `NEMESIS_SRC` to the `NEMESIS Source/native` folder of the 1.18.0 source. The tool looks only there and never searches the computer:
 ```bash
 export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
 ```
 - `./drive.py check` tells you whether the tool found it.
-- If the source isn't there, the tool says so and makes a package with the same contents itself. **If you changed anything in `native/nemesis/pkg`, build the package on a computer that has the source.**
+- If `NEMESIS_SRC` isn't set, the tool says so and makes a package with the same contents itself. **If you changed anything in `native/nemesis/pkg`, build the package on a computer that has the source.**
 - If the source is older than 1.18.0, the build stops.
 
 ## Package description
@@ -45,7 +45,8 @@ These rules apply to `native/nemesis/pkg/NEMESIS.data`:
 ## Install scripts
 - Start with `#!/system/bin/sh` and use only commands from the car's toolbox.
 - Don't change `/system`, and don't use `remount`.
-- `preun.sh` runs both when the package is updated and when it is removed. Let it uninstall the app only if you are sure the package is being removed.
+- `preun.sh` runs both when the package is updated and when it is removed. Let it uninstall the app only if you are sure the package is being removed. It reads the installer's command line to tell: `uninstall` or `wipe` means removal, `--update` or `usb-install` means an update, and with anything else the app stays.
+- If the app can't be uninstalled, `preun.sh` ends with an error. NEMESIS then keeps the package in its list, and you can remove it again.
 - Maps are kept in `/oem_data/<app ID>` and in the app folder on `/data`. A new map goes to the one chosen in the app, or else to the one with more room left. The app keeps the choice as `into` in `shared_prefs/map.xml`, and `post.sh` reads it there. `post.sh` and `MapFiles.java` both decide this, so if you change the folder, the space left free or the name of the setting, change it in both. Android doesn't delete `/oem_data/<app ID>` with the app, so `preun.sh` does.
 
 ## How 1.18.0 installs
@@ -54,12 +55,12 @@ These rules apply to `native/nemesis/pkg/NEMESIS.data`:
 - Removing the app also deletes its log folder, `/data/nemesis/logs/<app ID>`. Copy any logs you need first.
 
 ## Test the package
-`native/nemesis/check.sh` (macOS only) takes the installer from the 1.18.0 source and uses it to install, update and remove the package in `native/dist/drive-recorder`. It also tries an update that should be refused.
+`native/nemesis/check.sh` (macOS only) takes the installer from the 1.18.0 source and uses it to install, update and remove the package in `native/dist/drive-recorder`. It also tries an update that should be refused and a removal that fails. `NEMESIS_SRC` has to be set here too.
 
 Run it whenever you change `native/nemesis/pkg`. The packager checks only the description, so it won't notice if a file named there is missing. The test only imitates LivePatch and the install queue.
 
 ## Moving to a newer NEMESIS
 1. In the NEMESIS wiki, read what changed about packages and installation.
-2. Get the new source. Update the version in `NEMESIS` in `native/drive.py`, then the source location and version check in `native/nemesis/check.sh`.
+2. Get the new source. Update the version in `NEMESIS` in `native/drive.py`, then the version check in `native/nemesis/check.sh`, and point `NEMESIS_SRC` to the new source.
 3. Run `build`, then `native/nemesis/check.sh`. If it doesn't compile, the installer probably has new functions. Add them to the list of empty functions in `check.sh`.
 4. Update the version on this page and in the README.

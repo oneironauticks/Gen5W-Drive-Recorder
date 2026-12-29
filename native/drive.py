@@ -35,7 +35,9 @@ def jdk():
             '/Library/Java/JavaVirtualMachines/*17*/Contents/Home', '~/Library/Java/JavaVirtualMachines/*17*/Contents/Home', '/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home',
             '/usr/lib/jvm/*17*', '~/.sdkman/candidates/java/17*', r'%ProgramFiles%\*\jdk-17*', r'%LOCALAPPDATA%\Programs\*\jdk-17*')), []), reverse=True):
         java = Path(p, 'bin/java' + EXE)
-        if java.exists() and Path(p, 'bin/javac' + EXE).exists() and b'version "17' in subprocess.run([str(java), '-version'], capture_output=True).stderr: return Path(p)      # without javac it is a JRE that can only run programs
+        try:
+            if java.exists() and Path(p, 'bin/javac' + EXE).exists() and b'version "17' in subprocess.run([str(java), '-version'], capture_output=True).stderr: return Path(p)      # without javac it is a JRE that can only run programs
+        except OSError: pass                                             # made for another kind of computer, or not allowed to run: try the next one
     raise Stop('JDK 17이 없다. wiki/컴퓨터-준비하기.md를 본다. 다른 곳에 깔았으면 JAVA_HOME에 적는다')
 
 def sdk():
@@ -163,11 +165,12 @@ def heavy(rs):
     mb = sum(r['mb'] for r in rs)
     if mb > ROOM or big(rs): print(f'고른 지도가 합쳐 {mb} MB다. 차에는 합쳐 {ROOM} MB쯤, 한 장은 {ONE} MB쯤까지 들어가고, 설치할 때 자리가 모자란 지도는 건너뛴다')
 
-def room(rs):
-    """Before downloading several, tell the total and check that it fits on this computer."""
+def room(rs, chosen=()):
+    """Before downloading several, tell the total and check that it fits on this computer. chosen = the maps that are then copied to dist as well."""
     mb = sum(r['mb'] for r in rs)
     if len(rs) > 1: print(f'지도 {len(rs)}장, 합쳐 {mb} MB를 받는다. 그만두기: Ctrl+C')
     near = next(p for p in (MAPS, *MAPS.parents) if p.exists())
+    mb += sum(r['mb'] for r in chosen if not (OUT / file(r).name).exists())
     if shutil.disk_usage(near).free < mb * 1e6 + 100e6: raise Stop(f'디스크에 {mb + 100} MB가 비어 있어야 한다')
 
 def ask(r, **h): return urllib.request.urlopen(urllib.request.Request(SERVER + r['path'], headers={'User-Agent': 'map-list', **h}), timeout=60)
@@ -253,11 +256,11 @@ def app_id(): return about('id', r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+')      
 # ---- packing ----
 def framework(): return next(iter((PROJECT / 'system/framework').glob('*.odex')), None)
 def nemesis():
-    """The native folder of the NEMESIS source. None if it is not on this computer. Stops if it is older than the reference: passing the old rules proves nothing."""
-    own = os.environ.get('NEMESIS_SRC'); n = Path(own) if own else next(PROJECT.parent.parent.glob(f'*/hmg_nemesis-main-{NEMESIS}/NEMESIS Source/native'), None)
-    if not n or not (n / 'nemesis.h').is_file():
-        if own: raise Stop(f'NEMESIS_SRC에 적은 {n}에 nemesis.h가 없다. NEMESIS {NEMESIS} 소스의 "NEMESIS Source/native" 폴더를 적는다')
-        return None
+    """The native folder of the NEMESIS source, from NEMESIS_SRC. None if that is not set: its packager is a program, so it is never searched for. Stops if it is older than the reference: passing the old rules proves nothing."""
+    own = os.environ.get('NEMESIS_SRC')
+    if not own: return None
+    n = Path(own)
+    if not (n / 'nemesis.h').is_file(): raise Stop(f'NEMESIS_SRC에 적은 {n}에 nemesis.h가 없다. NEMESIS {NEMESIS} 소스의 "NEMESIS Source/native" 폴더를 적는다')
     has = re.search(r'#define NEMESIS_VERSION "([\d.]+)"', (n / 'nemesis.h').read_text(encoding='utf-8')).group(1)
     if [int(x) for x in has.split('.')] < [int(x) for x in NEMESIS.split('.')]: raise Stop(f'{n}은 NEMESIS {has}이다. {NEMESIS} 이상의 소스가 있어야 한다')
     return n
@@ -297,21 +300,30 @@ def bundle(to, ids):
             made = subprocess.run([sys.executable, '-B', str(n.parent / 'tools/make_nemesis_package.py'), str(src), '-o', str(to)], capture_output=True, encoding='utf-8', errors='replace', env={**os.environ, 'PYTHONUTF8': '1'})
             if made.returncode: raise Stop('NEMESIS 조립기가 거절했다: ' + made.stderr.strip().split('\n')[-1].replace(str(src), 'nemesis/pkg'))
             print(f'NEMESIS {NEMESIS} 조립기로 묶었다'); [print('  ' + line.replace(str(src), 'nemesis/pkg')) for line in made.stdout.splitlines() if line.startswith('warning')]; return
-        print(f'건너뜀: NEMESIS {NEMESIS} 조립기의 검사(소스가 이 컴퓨터에 없다). 같은 내용으로 직접 묶는다')
+        print(f'건너뜀: NEMESIS {NEMESIS} 조립기의 검사(NEMESIS_SRC에 소스 폴더를 적지 않았다). 같은 내용으로 직접 묶는다')
         with zipfile.ZipFile(to, 'w', zipfile.ZIP_DEFLATED) as z:
             for f in sorted(src.rglob('*')):
                 if not f.is_file(): continue
                 i = zipfile.ZipInfo(f.relative_to(src).as_posix(), time.localtime()[:6]); i.create_system = 3; i.compress_type = zipfile.ZIP_DEFLATED
                 i.external_attr = (0o100755 if f.suffix == '.sh' else 0o100644) << 16; z.writestr(i, f.read_bytes())      # Windows has no execute permission
 
+def put(f, to):
+    """Copies a file whole or not at all: half a map with the right name would go to the car."""
+    part = to.with_name(to.name + '.part')
+    try: shutil.copyfile(f, part); os.replace(part, to)
+    finally: part.unlink(missing_ok=True)
+
 def lay(ids, chosen):
-    """Makes dist/drive-recorder exactly as chosen this time. Maps and zips from last time are cleared away."""
+    """Makes dist/drive-recorder exactly as chosen this time. Maps and zips from last time are cleared away. NEMESIS.data comes last: without it, NEMESIS does not install a folder that was left half made."""
     name = app_id() + '.zip'
     with tempfile.TemporaryDirectory() as work:
-        inspect(); bundle(Path(work, name), ids); OUT.mkdir(parents=True, exist_ok=True); shutil.copyfile(Path(work, name), OUT / name)
-    (OUT / 'NEMESIS.data').write_bytes(f'[nemesis]\nversion=1.0\ntype=install\npath={name}\n'.encode())
+        inspect(); bundle(Path(work, name), ids); OUT.mkdir(parents=True, exist_ok=True); (OUT / 'NEMESIS.data').unlink(missing_ok=True); put(Path(work, name), OUT / name)
+    clear(name, chosen)
     for f in chosen:
-        if not (OUT / f.name).exists() or not filecmp.cmp(f, OUT / f.name, shallow=False): shutil.copyfile(f, OUT / f.name)
+        if not (OUT / f.name).exists() or not filecmp.cmp(f, OUT / f.name, shallow=False): put(f, OUT / f.name)
+    (OUT / 'NEMESIS.data').write_bytes(f'[nemesis]\nversion=1.0\ntype=install\npath={name}\n'.encode())
+
+def clear(name, chosen):
     for f in OUT.glob('*.zip'):
         if f.name != name: f.unlink()                                    # from before the app ID was changed
     for f in OUT.glob('*.map'):
@@ -327,7 +339,7 @@ def build(*args):
     chosen = pick(words) if words else choose_maps() if not kind and choose_kind() else []
     lost = [r for r in chosen if not whole(file(r))]
     if offline and lost: raise Stop(f'{label(lost[0])} 지도가 없다. --offline을 빼거나 먼저 get {lost[0]["id"]}')
-    heavy(chosen); room(lost); [fetch(r) for r in lost]
+    heavy(chosen); room(lost, chosen); [fetch(r) for r in lost]
     apk(offline); lay([r['id'] for r in regions()], [file(r) for r in chosen])
     print(f"\n{app_name()} {version()}, 지도 {'포함' if chosen else '미포함'}\n  {OUT}")
     for f in sorted(OUT.iterdir()):
@@ -340,7 +352,7 @@ def main(args):
     if not command or {'-h', '--help'} & set(args): usage(); return 0 if not args or {'-h', '--help', 'help'} & set(args) else 2
     if command in (check, key) and args[1:]: usage(); return 2
     try: command(*args[1:]); return 0
-    except Stop as e: print(f'멈춤: {e}', file=sys.stderr); return 1
+    except (Stop, OSError) as e: print(f'멈춤: {e}', file=sys.stderr); return 1       # OSError: a full disk, a file that is in use
     except KeyboardInterrupt: print('\n그만둠', file=sys.stderr); return 130
 
 if __name__ == '__main__': sys.exit(main(sys.argv[1:]))

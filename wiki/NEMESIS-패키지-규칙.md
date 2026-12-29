@@ -19,12 +19,12 @@
 ID가 같아도 [서명 키](서명-키)가 다르면 차가 업데이트를 거절합니다.
 
 ## NEMESIS 조립기
-빌드할 때 NEMESIS에 들어 있는 조립기 `tools/make_nemesis_package.py`를 씁니다. `NEMESIS_SRC`에 1.18.0 소스의 `NEMESIS Source/native` 폴더를 지정하세요.
+빌드할 때 NEMESIS에 들어 있는 조립기 `tools/make_nemesis_package.py`를 씁니다. `NEMESIS_SRC`에 1.18.0 소스의 `NEMESIS Source/native` 폴더를 지정하세요. 도구는 지정한 폴더만 보고, 컴퓨터를 뒤져서 찾지 않습니다.
 ```bash
 export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
 ```
 - 도구가 조립기를 찾았는지는 `./drive.py check`로 확인합니다.
-- 소스가 없으면 도구가 그렇다고 알려 주고 같은 내용의 패키지를 직접 만듭니다. **`native/nemesis/pkg`를 고쳤다면 소스가 있는 컴퓨터에서 패키지를 만드세요.**
+- `NEMESIS_SRC`를 지정하지 않으면 도구가 그렇다고 알려 주고 같은 내용의 패키지를 직접 만듭니다. **`native/nemesis/pkg`를 고쳤다면 소스가 있는 컴퓨터에서 패키지를 만드세요.**
 - 소스가 1.18.0보다 오래됐으면 빌드가 멈춥니다.
 
 ## 패키지 설명
@@ -45,7 +45,8 @@ export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
 ## 설치 스크립트
 - `#!/system/bin/sh`로 시작하고, 차의 toolbox에 있는 명령만 씁니다.
 - `/system`을 고치지 않고, `remount`도 쓰지 않습니다.
-- `preun.sh`는 패키지를 업데이트할 때도, 지울 때도 실행됩니다. 패키지를 지우는 것이 확실할 때만 앱을 지우게 하세요.
+- `preun.sh`는 패키지를 업데이트할 때도, 지울 때도 실행됩니다. 패키지를 지우는 것이 확실할 때만 앱을 지우게 하세요. 어느 쪽인지는 설치기의 명령줄을 읽어 구분합니다. `uninstall`이나 `wipe`가 있으면 지우는 것이고, `--update`나 `usb-install`이 있으면 업데이트입니다. 둘 다 없으면 앱을 남깁니다.
+- 앱을 지우지 못하면 `preun.sh`가 오류로 끝납니다. 그러면 NEMESIS 목록에 패키지가 남으므로 다시 지울 수 있습니다.
 - 지도는 `/oem_data/<앱 ID>`와 `/data`의 앱 폴더에 나눠 둡니다. 새 지도는 앱에서 고른 쪽에 넣고, 고르지 않았으면 자리가 더 많이 남은 쪽에 넣습니다. 앱은 고른 값을 `shared_prefs/map.xml`의 `into`에 저장하고, `post.sh`가 그 값을 읽습니다. 이 판단은 `post.sh`와 `MapFiles.java`가 각자 하므로, 폴더, 남겨 둘 공간, 설정 이름을 바꿀 때는 둘 다 고치세요. 안드로이드는 앱을 지울 때 `/oem_data/<앱 ID>`를 지우지 않아서 `preun.sh`가 지웁니다.
 
 ## 1.18.0의 설치 방식
@@ -54,12 +55,12 @@ export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
 - 앱을 지우면 로그 폴더 `/data/nemesis/logs/<앱 ID>`도 지워집니다. 필요한 로그는 먼저 복사해 두세요.
 
 ## 패키지 시험하기
-`native/nemesis/check.sh`(맥 전용)는 1.18.0 소스의 설치기로 `native/dist/drive-recorder`의 패키지를 설치하고, 업데이트하고, 지워 봅니다. 거절되어야 하는 업데이트도 시험합니다.
+`native/nemesis/check.sh`(맥 전용)는 1.18.0 소스의 설치기로 `native/dist/drive-recorder`의 패키지를 설치하고, 업데이트하고, 지워 봅니다. 거절되어야 하는 업데이트와 실패하는 삭제도 시험합니다. 여기서도 `NEMESIS_SRC`를 지정해야 합니다.
 
 `native/nemesis/pkg`를 고칠 때마다 실행하세요. 조립기는 설명만 검사하기 때문에, 설명에 적힌 파일이 빠져 있어도 알아채지 못합니다. 이 시험에서 LivePatch와 설치 대기열은 흉내만 냅니다.
 
 ## 새 NEMESIS로 옮길 때
 1. NEMESIS 위키에서 패키지와 설치 방식이 어떻게 바뀌었는지 읽습니다.
-2. 새 소스를 받습니다. `native/drive.py`의 `NEMESIS`에 적힌 버전을 고치고, `native/nemesis/check.sh`에서 소스 위치와 버전 검사를 고칩니다.
+2. 새 소스를 받습니다. `native/drive.py`의 `NEMESIS`에 적힌 버전을 고치고, `native/nemesis/check.sh`의 버전 검사를 고친 다음 `NEMESIS_SRC`를 새 소스로 바꿉니다.
 3. `build`를 실행한 다음 `native/nemesis/check.sh`를 실행합니다. 컴파일되지 않으면 설치기에 새 함수가 생겼을 가능성이 큽니다. 그 함수를 `check.sh`의 빈 함수 목록에 추가하세요.
 4. 이 페이지와 README에 적힌 버전을 바꿉니다.

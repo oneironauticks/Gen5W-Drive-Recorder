@@ -31,4 +31,4 @@ def page(L):
     return '\n'.join(out) + '\n'
 
 if __name__ == '__main__':
-    for L in (EN, KO): (WIKI / L['file']).write_text(page(L), encoding='utf-8', newline='\n'); print('wiki/' + L['file'])
+    for L in (EN, KO): (WIKI / L['file']).write_bytes(page(L).encode('utf-8')); print('wiki/' + L['file'])

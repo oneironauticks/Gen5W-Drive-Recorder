@@ -102,7 +102,7 @@ final class Depot extends Hud {
         return m.problem.equals("delete") ? Words.say("지도를 지우지 못했습니다. 다시 시도하세요", "Could not delete the map. Try again") : m.problem.equals("move") ? Words.say("옮기지 못했습니다. 지도는 그대로 있습니다", "Could not move the map. It stayed where it was")
                 : m.problem.equals("full") ? Words.say("옮길 공간이 약 " + Shelf.mb(m.lack) + " 부족합니다", "Not enough room to move (about " + Shelf.mb(m.lack) + " short)") : "";
     }
-    private String failed() { return m.problem.equals("space") ? Words.say("받을 공간이 약 " + Shelf.mb(m.lack) + " 부족합니다", "Not enough room to download (about " + Shelf.mb(m.lack) + " short)") : m.problem.equals("network") ? Words.say("지도를 받지 못했습니다. 다시 시도하세요", "The download failed. Try again") : ""; }
+    private String failed() { return m.problem.equals("space") ? Words.say("받을 공간이 약 " + Shelf.mb(m.lack) + " 부족합니다", "Not enough room to download (about " + Shelf.mb(m.lack) + " short)") : m.problem.equals("network") ? Words.say("지도를 받지 못했습니다. 다시 시도하세요", "The download failed. Try again") : m.problem.equals("usb") ? Shelf.usbFailed() : ""; }
     /** What is being done with the map, and how far it is */
     private String doing() {
         boolean all = m.is("verifying") || m.total > 0 && m.done >= m.total; int part = m.total > 0 ? (int) (100 * m.done / m.total) : 0;

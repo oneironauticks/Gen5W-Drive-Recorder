@@ -6,7 +6,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -14,6 +16,7 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** One map per country (large countries: per state or region). Kept in assets/map/regions.json and borders.bin. */
@@ -116,6 +119,15 @@ final class Region {
         d.readInt(); d.readInt();
         long size = d.readLong(), date = d.readLong();
         return new long[] { date, size };
+    }
+    /** Is this file a map that was cut off, by a power cut for example? false if it cannot be read just now, or is something else. */
+    static boolean broken(File f) {
+        try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
+            byte[] all = new byte[60]; in.readFully(all);
+            if (Arrays.equals(Arrays.copyOf(all, 20), new byte[20])) return true;           // empty: only the length was written
+            long[] h = header(new ByteArrayInputStream(all));
+            return h != null && h[1] != f.length();
+        } catch (EOFException x) { return true; } catch (IOException x) { return false; }
     }
     static long[] header(File f) {
         if (f.length() < 60) return null;

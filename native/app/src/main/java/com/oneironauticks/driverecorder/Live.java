@@ -22,6 +22,8 @@ final class Live extends Trip {
     double charge = NONE;
 
     boolean on, parked;
+    /** The car's storage is full: the drive is only in memory for now */
+    boolean unsaved;
     /** A message shown for a moment (just saved). null if there is none */
     String note;
     private long made = -1;
@@ -39,7 +41,7 @@ final class Live extends Trip {
         on = o.optBoolean("on");
         long was = id;
         id = on ? o.optLong("id") : -1;
-        numbers(o); parked = o.optBoolean("parked"); sec = o.optDouble("sec", 0);
+        numbers(o); parked = o.optBoolean("parked"); unsaved = on && o.optBoolean("unsaved"); sec = o.optDouble("sec", 0);
         if (id == was) return false;
         empty(); made = -1;
         return on;

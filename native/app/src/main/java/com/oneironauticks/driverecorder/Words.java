@@ -51,6 +51,7 @@ final class Words {
     /** What is going on now. "" if there is nothing to tell */
     static String state(Live v) {
         if (v.note != null && !v.on) return v.note;
+        if (v.unsaved) return say("저장공간이 부족해 저장하지 못하는 중", "Storage full, not saving");
         if (!Double.isNaN(v.charge)) return say("충전 중", "Charging");
         if (!v.heard) return say("연결 중", "Connecting");
         if (!v.fix) return say("GPS 신호를 기다리는 중", "Waiting for GPS");

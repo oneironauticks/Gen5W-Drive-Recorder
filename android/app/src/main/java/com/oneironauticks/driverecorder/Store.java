@@ -41,18 +41,17 @@ final class Store extends SQLiteOpenHelper {
     @Override public void onUpgrade(SQLiteDatabase d, int a, int b) { }
 
     long begin(long start) {
+        closeAll();              // only one is being recorded. One whose end could not be written (storage full) may still be open
         ContentValues v = new ContentValues();
         v.put("start", start); v.put("stop", start); v.put("open", 1);
         return getWritableDatabase().insertOrThrow("trip", null, v);
     }
 
-    /** The car's clock was set: move the start time as well */
-    void start(long id, long start) { ContentValues v = new ContentValues(); v.put("start", start); getWritableDatabase().update("trip", v, "id=" + id, null); }
-
-    /** Writes the collected points together with the statistics so far. Only the statistics if points is empty. */
-    void save(long id, long stop, boolean open, boolean gear, double driving, TripMeter m, EnergyMeter e, int[] points, int count) {
+    private static final int BLOCK = 1000 * POINT;        // one row can only be read back up to about 2 MB
+    /** Writes the collected points together with the statistics so far. Only the statistics if points is empty. The start time changes when the car's clock is set. */
+    void save(long id, long start, long stop, boolean open, boolean gear, double driving, TripMeter m, EnergyMeter e, int[] points, int count) {
         ContentValues v = new ContentValues();
-        v.put("stop", stop); v.put("open", open ? 1 : 0); v.put("gear", gear ? 1 : 0); v.put("method", e.by);
+        v.put("start", start); v.put("stop", stop); v.put("open", open ? 1 : 0); v.put("gear", gear ? 1 : 0); v.put("method", e.by);
         double[] x = { m.distance, m.moving, m.maxSpeed, m.climbed, m.descended, m.minAlt, m.maxAlt, m.gAccel, m.gBrake, m.gLeft, m.gRight, m.gMax,
                 driving, e.used, e.total, e.motor, e.regen, e.climate, e.elec, e.battery, e.remain0, e.remain, e.soc0, e.soc };
         for (int i = 0; i < x.length; i++) if (Double.isNaN(x[i])) v.putNull(METER[i]); else v.put(METER[i], x[i]);
@@ -60,9 +59,9 @@ final class Store extends SQLiteOpenHelper {
         d.beginTransaction();
         try {
             d.update("trip", v, "id=" + id, null);
-            if (count > 0) {
-                ByteBuffer b = ByteBuffer.allocate(count * 4);
-                for (int i = 0; i < count; i++) b.putInt(points[i]);
+            for (int at = 0; at < count; at += BLOCK) {
+                int n = Math.min(BLOCK, count - at); ByteBuffer b = ByteBuffer.allocate(n * 4);
+                for (int i = 0; i < n; i++) b.putInt(points[at + i]);
                 d.execSQL("INSERT INTO chunk SELECT ?1, IFNULL(MAX(seq), 0) + 1, ?2 FROM chunk WHERE trip = ?1", new Object[] { id, b.array() });
             }
             d.setTransactionSuccessful();

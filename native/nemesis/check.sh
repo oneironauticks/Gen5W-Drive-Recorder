@@ -2,7 +2,7 @@
 # Installs, updates and removes the package on a Mac with the real NEMESIS 1.18.0 installer source (only paths are changed to a temporary folder, and pm, am and so on are imitated). Run it after ../drive.py build. If the build included a map, it is tested with the real map too.
 set -e
 S="$(cd "$(dirname "$0")" && pwd)"; U="$S/../dist/drive-recorder"; ID=$(grep '^id=' "$S/pkg/NEMESIS.data" | cut -d= -f2)
-N=("$S"/../../../../../*/hmg_nemesis-main-1.18.0/"NEMESIS Source/native"); N=${NEMESIS_SRC:-${N[0]}}; grep -q 'NEMESIS_VERSION "1\.\(1[89]\|[2-9][0-9]\)\.' "$N/nemesis.h" || { echo "NEMESIS 1.18.0 이상의 소스가 아니다: $N"; exit 1; }
+N=${NEMESIS_SRC:?"set it to the NEMESIS Source/native folder of the 1.18.0 source"}; grep -q 'NEMESIS_VERSION "1\.\(1[89]\|[2-9][0-9]\)\.' "$N/nemesis.h" || { echo "NEMESIS 1.18.0 이상의 소스가 아니다: $N"; exit 1; }
 R="$(mktemp -d)"; trap 'rm -rf "${R:?}"' EXIT; B=$R/system/bin
 mkdir -p $R/src/sys $B $R/data/data $R/data/system $R/data/local/tmp $R/storage/usb0 $R/proc
 # ---- installer: paths below $R ----
@@ -73,11 +73,12 @@ D=$R/data/data/$ID; echo "pm \$1" >> $R/calls
 case \$1 in
 	install) if [ -s $R/reject ]; then rm $R/reject; echo "Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]"; exit 0; fi
 		/bin/mkdir -p \$D/databases; [ -f \$D/databases/trips ] || echo new > \$D/databases/trips; echo "$ID 10057 1 \$D default 3003,1028" > $R/data/system/packages.list; echo Success ;;
-	uninstall) /bin/rm -rf "\${D:?}"; : > $R/data/system/packages.list; echo Success ;;
+	uninstall) if [ -s $R/stuck ]; then rm $R/stuck; echo "Failure"; exit 0; fi; /bin/rm -rf "\${D:?}"; : > $R/data/system/packages.list; echo Success ;;
 	path) [ -d \$D ] && echo "package:/data/app/x.apk" ;;
 esac
 P
-chmod +x $B/{ls,md5,df,chown,am,pm,logcat}
+printf '#!/bin/bash\necho sync >> '$R'/calls\n' > $B/sync
+chmod +x $B/{ls,md5,df,chown,am,pm,logcat,sync}
 # a zip with the paths in the package scripts changed too
 mkdir $R/pkg; (cd $R/pkg; unzip -q "$U/$ID.zip"; for f in scripts/*.sh bin/*.sh svc/*.sh; do sed -i '' "s#:/system/bin:#:$B:#; s#/system/bin/am#$B/am#g; s#/system/bin/pm#$B/pm#g; s#/data/#$R/data/#g; s#/storage/#$R/storage/#g; s# /data)# $R/data)#; s#/oem_data#$R/oem_data#g; s#/proc/\$PPID/cmdline#$R/proc/parent#" $f; done; zip -q -0 -r -X -D $R/p.zip .)
 fake() { { printf 'mapsforge binary OSM\0\0\1'; /usr/bin/head -c 3000000 /dev/urandom; } > "$1"; }
@@ -123,6 +124,12 @@ rm $G/kanto.map; echo 201.9M > $R/free-big; run install --update $R/p.zip; ok "�
 want ""; run install --update $R/p.zip; ok "자동으로 되돌리면 자리가 더 많은 쪽에" 'cmp -s $M/kanto.map $USB/kanto.map && [ ! -e $G/kanto.map ]'
 mv $M/kanto.map $G/; echo 530.0M > $R/free-big; echo 379.4M > $R/free
 : > $R/calls; run uninstall $ID; rc=$?; ok "제거: /oem_data의 지도도 지워지고 다른 것은 그대로" '[ $rc = 0 ] && [ ! -e $G ] && [ -d $R/oem_data ]'
+# ---- a removal that does not go smoothly ----
+echo 530.0M > $R/free-big; echo 379.4M > $R/free; run install $R/p.zip; mkdir -p $R/data/local/tmp/nemesis/stage/$ID; run uninstall $ID; rc=$?; ok "제거: 끊긴 업데이트의 폴더가 남아 있어도 앱까지 지운다" '[ $rc = 0 ] && [ ! -d $D ] && [ ! -e $G ]'; rm -rf "$R/data/local/tmp/nemesis/stage/${ID:?}"
+run install $R/p.zip; echo x > $R/stuck; rc=0; run uninstall $ID || rc=$?; ok "제거: 앱을 지우지 못하면 실패로 알리고 목록, 앱, 지도가 남는다" '[ $rc != 0 ] && [ ! -e $R/stuck ] && [ -d $D ] && [ -s $G/kanto.map ] && [ -d $R/data/nemesis/apps/$ID ] && grep -q "the app could not be removed" $R/out'
+run uninstall $ID; rc=$?; ok "제거: 다시 하면 지워진다" '[ $rc = 0 ] && [ ! -d $D ] && [ ! -e $G ]'
+# ---- what an app that was removed in another way left in /oem_data ----
+mkdir $G; echo x > $G/taiwan.part; : > $R/calls; run install $R/p.zip; ok "/oem_data에 남은 받다 만 지도도 새 앱의 것으로" 'grep -q "chown 10057:10057 $G/taiwan.part" $R/calls'; ok "지도의 내용을 저장장치에 다 쓴 뒤에 이름을 붙인다" 'grep -qx sync $R/calls && grep -q "chown 10057:10057 $G/kanto.map.usb" $R/calls'; run uninstall $ID
 mkdir $R/other; echo keep > $R/other/x; ln -s $R/other $G; echo 530.0M > $R/free-big; echo 379.4M > $R/free; : > $R/calls; run install $R/p.zip; ok "같은 이름의 링크가 있으면 따라가지 않고 앱 폴더에" 'cmp -s $M/kanto.map $USB/kanto.map && [ "$(ls $R/other)" = x ] && ! grep -q oem_data $R/calls'
 run uninstall $ID; ok "제거: 링크만 지우고 가리키던 곳은 그대로" '[ ! -L $G ] && [ -s $R/other/x ]'
 rm $R/free-big

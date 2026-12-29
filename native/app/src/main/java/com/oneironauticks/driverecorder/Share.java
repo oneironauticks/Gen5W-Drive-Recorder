@@ -38,8 +38,8 @@ final class Share extends Blank {
         final int mine = ++asked, i = covered ? 1 : 0; final Trip of = t; final boolean night = s.night; final Share.Way way = host.way();
         got = null; code = null; seen = false; way.stop(); host.redraw(this);
         if (made[i] != null) { send(mine); return; }
-        final int from = covered ? rest[0] : 0, to = covered ? rest[1] : of.n; final Photo[] p = { null };
-        way.draw(new Runnable() { @Override public void run() { try { p[0] = new Photo(of, from, to, !covered, night, way.tiles()); } catch (RuntimeException | OutOfMemoryError e) { android.util.Log.w("Engine", "photo not drawn", e); } } }, new Runnable() { @Override public void run() {
+        final int[] parts = covered ? rest : Photo.whole(of); final Photo[] p = { null };
+        way.draw(new Runnable() { @Override public void run() { try { p[0] = new Photo(of, parts, !covered, night, way.tiles()); } catch (RuntimeException | OutOfMemoryError e) { android.util.Log.w("Engine", "photo not drawn", e); } } }, new Runnable() { @Override public void run() {
             if (mine != asked) return;
             if (p[0] == null) { got = "save"; host.redraw(Share.this); return; }
             made[i] = shot = p[0]; host.redraw(Share.this); send(mine);
@@ -79,7 +79,7 @@ final class Share extends Blank {
         else if (got != null && !got.equals("valet")) { String again = Words.say("다시 시도", "Try again"); pill(c, "again", again, mid + s.width(again, 22, Skin.MEDIUM) / 2 + 28, top + 113, s.face, s.title); }
         String[] lines = s.wrap(text(), 23, Skin.PLAIN, panel - 56); for (int i = 0; i < lines.length; i++) s.center(c, lines[i], mid, top + 330 + 30 * i, 23, seen ? Skin.BOLD : Skin.PLAIN, seen ? s.ink : s.title);
 
-        boolean can = rest[1] > rest[0]; String hide = can ? Words.say("출발지와 도착지 주변 500 m 가리기", "Hide 500 m around start and end") : Words.say("짧은 주행이라 가리면 남는 길이 없습니다", "Too short to hide both ends");
+        boolean can = rest.length > 0; String hide = can ? Words.say("출발지와 도착지 주변 500 m 가리기", "Hide 500 m around start and end") : Words.say("짧은 주행이라 가리면 남는 길이 없습니다", "Too short to hide both ends");
         float size = 22 * Math.min(1, (panel - 56 - 84) / s.width(hide, 22, Skin.PLAIN)), wide = 84 + s.width(hide, size, Skin.PLAIN), at = mid - wide / 2, y = EDGE + tall - 70;
         s.toggle(c, at, y + 9, covered); s.text(c, hide, at + 84, y + 36, size, Skin.PLAIN, can ? s.line1 : s.line2); if (can) spot("cover", at - 12, y, wide + 24, 56, 0);
     }

@@ -1,5 +1,7 @@
 package com.oneironauticks.driverecorder;
 
+import android.util.Log;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -29,14 +31,14 @@ final class MapLog {
                 String[] p = s.split("\t");
                 try { all.add(new Entry(p[0], Long.parseLong(p[1]), Long.parseLong(p[2]), Long.parseLong(p[3]), p[4])); } catch (RuntimeException cut) { }      // a line cut off by a power loss
             }
-        } catch (IOException e) { throw new RuntimeException(e); }
+        } catch (IOException e) { Log.w("MapUpdate", "versions not read: " + e); }        // the maps work without it
     }
 
     /** Versions installed for this country since it was last deleted, oldest first. */
-    List<Entry> of(String id) { List<Entry> l = new ArrayList<>(); for (Entry e : all) if (e.id.equals(id)) { if (e.size == 0) l.clear(); else l.add(e); } return l; }
+    synchronized List<Entry> of(String id) { List<Entry> l = new ArrayList<>(); for (Entry e : all) if (e.id.equals(id)) { if (e.size == 0) l.clear(); else l.add(e); } return l; }
 
     /** Writes one line if the version here differs from the last record. */
-    void note(String id, long date, long size, long at, String from) throws IOException {
+    synchronized void note(String id, long date, long size, long at, String from) throws IOException {
         List<Entry> l = of(id);
         Entry last = l.isEmpty() ? null : l.get(l.size() - 1);
         if (last != null && last.date == date && last.size == size) return;

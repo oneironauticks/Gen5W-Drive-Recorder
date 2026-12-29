@@ -31,19 +31,22 @@ place() {                        # place <file on the stick> <name>
 	grep -q "mapsforge binary OSM" "$from" || { echo "$2: not a map"; return; }
 	set -- "$2" $(ls -l "$from")        # <name> <perm> <user> <group> <size> ...
 	mb=${5%??????}                      # cut, not divided: a big map does not fit this shell's 32-bit numbers
+	[ "$mb" = "$5" ] && mb=0
+	mb=$(( (${mb:-0} + 1) * 21 / 22 + 1 ))          # from millions of bytes to the MB of df, rounded up
 	rm -f "${HOME_:?}/${1:?}.usb" "${BIG:?}/${1:?}.usb"          # left behind by a copy that was cut off
 	DIR=$HOME_; room=$(( $(free_mb /data) - KEEP_HOME ))
 	if [ -n "$BIG_OK" ] && [ "$WANT" != home ]; then
 		other=$(( $(free_mb /oem_data) - KEEP_BIG ))
 		if [ "$WANT" = big ] || [ $other -gt $room ]; then DIR=$BIG; room=$other; fi
 	fi
-	[ $room -ge ${mb:-0} ] || { echo "$1: not enough space"; return; }
+	[ $room -ge $mb ] || { echo "$1: not enough space"; return; }
 	to="${DIR:?}/${1:?}"; tmp="$to.usb"
 	cp "$from" "$tmp"
 	a=$(md5 "$from"); b=$(md5 "$tmp")
 	if [ -n "$a" ] && [ "${a%% *}" = "${b%% *}" ]; then
+		chown $UID_:$UID_ "$tmp"; chmod 0600 "$tmp"
+		sync                        # first the content, then the name: a power cut must not leave half a map that looks installed
 		mv "$tmp" "$to"
-		chown $UID_:$UID_ "$to"; chmod 0600 "$to"
 		echo "$1: placed in $DIR"
 	else
 		rm -f "${tmp:?}"; echo "$1: copy failed"
@@ -56,7 +59,7 @@ if [ -n "$UID_" ]; then
 	set -- $(df /oem_data 2>/dev/null)
 	if [ "$6" = /oem_data ] && [ ! -L $BIG ] && { [ -d $BIG ] || mkdir $BIG; }; then
 		BIG_OK=1; chown $UID_:$UID_ $BIG; chmod 0700 $BIG
-		for f in $BIG/*.map; do [ -f "$f" ] && chown $UID_:$UID_ "$f"; done          # the app has a new user ID after it was removed in another way
+		for f in $BIG/*.map $BIG/*.part; do [ -f "$f" ] && chown $UID_:$UID_ "$f"; done          # the app has a new user ID after it was removed in another way
 	fi
 	found=
 	for f in /storage/usb*/*.map; do

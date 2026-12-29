@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -210,7 +211,7 @@ public final class MapUpdate {
             boolean had = files.owned().contains(id), ok = tiles.delete(id);
             line(id, false);
             Log.i(TAG, "deleted " + id + (ok ? "" : ", something is left")); all &= ok;
-            SharedPreferences.Editor e = prefs.edit().putBoolean("gone." + id, true).remove("etag." + id);
+            SharedPreferences.Editor e = prefs.edit().putBoolean("gone." + id, true).remove("etag." + id).remove("safe." + id);
             if (prefs.getString("wanted", "").equals(id)) e.putString("wanted", "");
             e.commit();
             if (had) try { log.note(id, 0, 0, System.currentTimeMillis(), "deleted"); } catch (IOException x) { Log.w(TAG, "deletion not logged: " + x); }
@@ -348,6 +349,9 @@ public final class MapUpdate {
         set("downloading");
         run(new Work() { @Override public String go() throws Exception {
             File part = files.part(r);
+            long sure = prefs.getLong("safe." + r.id, Long.MAX_VALUE);
+            if (part.length() > sure) { Log.i(TAG, "cut back from " + part.length() + " to " + sure); try (RandomAccessFile f = new RandomAccessFile(part, "rw")) { f.setLength(sure); } }       // the power went off: the end may never have reached the storage
+            done = part.length();
             String tag = prefs.getString("etag." + r.id, "");
             WebResponse a = fetch(r, done, -1, done > 0 ? tag : null);
             boolean resumed = a.statusCode == 206 && done > 0;
@@ -356,7 +360,7 @@ public final class MapUpdate {
             if (!resumed) done = 0;                                  // from the start if the map on the server has changed
             long size = done + Long.parseLong(header(a, "Content-Length"));
             total = size;
-            prefs.edit().putString("etag." + r.id, header(a, "ETag")).commit();
+            prefs.edit().putString("etag." + r.id, header(a, "ETag")).putLong("safe." + r.id, done).commit();
             if (resumed && !files.fits(part.getParentFile(), size - done)) {
                 a.body.close();
                 if (files.room(size) == null) return full(size, Math.min(files.lack(size), files.lack(part.getParentFile(), size - done)));
@@ -371,17 +375,27 @@ public final class MapUpdate {
                 part = new File(dir, part.getName());
             }
             a.setReadTimeoutMillis(30000);
-            long told = 0;
+            long told = 0, saved = done;
+            IOException disk = null;
             try (InputStream in = a.body; FileOutputStream out = new FileOutputStream(part, resumed)) {
                 byte[] b = new byte[1 << 16];
-                for (int n; (n = in.read(b)) >= 0; ) {
-                    out.write(b, 0, n);
-                    done += n;
-                    if (stop || !wifi()) { out.getFD().sync(); return wanted() ? "waiting" : "paused"; }
-                    long now = System.currentTimeMillis();
-                    if (now - told > 1000) { told = now; tell(); }
-                }
-                out.getFD().sync();
+                try {
+                    for (int n; (n = in.read(b)) >= 0; ) {
+                        try {
+                            out.write(b, 0, n);
+                            done += n;
+                            if (done - saved >= SAFE) { saved = done; safe(r, out); }
+                        } catch (IOException e) { disk = e; break; }
+                        if (stop || !wifi()) return wanted() ? "waiting" : "paused";
+                        long now = System.currentTimeMillis();
+                        if (now - told > 1000) { told = now; tell(); }
+                    }
+                } finally { try { safe(r, out); } catch (IOException e) { disk = e; } }      // the next try goes back to the last safe part
+            }
+            if (disk != null) {                                      // the car's storage did not take it
+                long lack = files.lack(part.getParentFile(), size - done);
+                if (lack > 0) return full(size, lack);
+                throw disk;
             }
             if (part.length() < size) throw new IOException("short: " + part.length() + " of " + size);
             state = "verifying"; tell();
@@ -390,10 +404,15 @@ public final class MapUpdate {
             tiles.replace(r, part);
             learned(r, head); note(r, head, System.currentTimeMillis(), "wifi");
             want(false); line(r.id, false);
+            prefs.edit().remove("safe." + r.id).commit();
             done = 0;
             return "idle";
         } });
     }
+
+    private static final int SAFE = 16 << 20;
+    /** Makes sure that what has been downloaded is on the storage, and remembers how much that is. */
+    private void safe(Region r, FileOutputStream out) throws IOException { out.getFD().sync(); prefs.edit().putLong("safe." + r.id, done).commit(); }
 
     /** There is no room for a map of this size. */
     private String full(long size, long lack) { this.lack = lack; other = files.other(size); problem = "space"; return "failed"; }
@@ -429,7 +448,7 @@ public final class MapUpdate {
                 tell();                                              // everything is copied, now it is compared
                 if (to.length() != from.length() || sum(to) != read) throw new IOException("the copy differs");
                 tiles.replace(r, to);
-            } catch (IOException e) { to.delete(); problem = "move"; throw e; }
+            } catch (IOException e) { to.delete(); lack = files.lack(dir, from.length()); problem = lack > 0 ? "full" : "move"; throw e; }      // full: something else has taken the space meanwhile
             Log.i(TAG, "moved " + r.id + " to " + dir);
             return "moved";
         } });
@@ -445,8 +464,15 @@ public final class MapUpdate {
         run(new Work() { @Override public String go() throws Exception {
             File to = files.copyTo(r, from.length(), null);
             if (to == null) return full(from.length(), files.lack(from.length()));
-            try { write(from, to); } catch (IOException e) { to.delete(); throw e; }
-            if (Region.header(to) == null) { to.delete(); throw new IOException("damaged"); }
+            try {
+                write(from, to);
+                if (Region.header(to) == null) throw new IOException("damaged");
+            } catch (IOException e) {
+                to.delete();
+                long lack = files.lack(to.getParentFile(), from.length());
+                if (lack > 0) return full(from.length(), lack);
+                problem = "usb"; throw e;
+            }
             long[] head = Region.header(to);
             tiles.replace(r, to);
             prefs.edit().remove("gone." + r.id).commit();
@@ -467,8 +493,8 @@ public final class MapUpdate {
             try { next = w.go(); }
             catch (Exception e) {
                 Log.w(TAG, "failed: " + e);
-                next = !wifi() && wanted() ? "waiting" : "failed";
-                if (problem.isEmpty()) problem = "network";
+                next = problem.isEmpty() && wanted() && (!wifi() || stop && state.equals("downloading")) ? "waiting" : "failed";      // stop: the Wi-Fi was away for a moment and may be back already
+                if (next.equals("failed") && problem.isEmpty()) problem = "network";
             }
             final String end = next;
             h.post(new Runnable() { @Override public void run() {
@@ -479,7 +505,7 @@ public final class MapUpdate {
                 if (moved || off) aim(region); else set(end);
                 if (moved || off || end.equals("idle")) pick();      // back to the map of this place, or to a download that was cut off
                 if (!end.equals("failed") && !end.equals("waiting")) next();
-                if (moved) network.run(); else tell();
+                if (moved || end.equals("waiting")) network.run(); else tell();
             } });
         } };
         worker.start();
@@ -549,9 +575,9 @@ public final class MapUpdate {
             }
             long[] own = Region.header(files.file(region));
             if (region == local) for (Region r : here) choices.put(new JSONObject().put("id", r.id).put("name", r.name()).put("mb", r.mb));
-            File stick = files.usb(region);
+            File stick = files.usb(region); long[] usb = stick == null ? null : Region.header(stick);        // null if the drive has just been pulled out
             version(o, region, own).put("away", region != local).put("lat", region.lat()).put("lon", region.lon()).put("state", state).put("problem", problem)
-                    .put("usb", stick != null && (own == null || Region.header(stick)[0] > own[0])).put("done", done).put("total", total).put("lack", lack).put("other", problem.equals("space") ? other : "");
+                    .put("usb", usb != null && (own == null || usb[0] > own[0])).put("done", done).put("total", total).put("lack", lack).put("other", problem.equals("space") ? other : "");
             l.onMap(o.toString());
         } catch (JSONException e) { throw new RuntimeException(e); }
     }

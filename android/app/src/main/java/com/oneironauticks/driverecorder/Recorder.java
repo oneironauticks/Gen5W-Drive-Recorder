@@ -25,6 +25,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -84,6 +85,8 @@ public final class Recorder implements LocationListener {
     private final ArrayDeque<Long> beforeMs = new ArrayDeque<>();
     private int[] points = new int[CHUNK * Store.POINT];
     private int count;
+    private static final int MOST = 400000;  // numbers kept in memory while the storage is full: 80,000 points, more than 600 km
+    private boolean full;                    // the last write failed, most likely because the storage is full
     private TripMeter.Fix stored;             // place of the last point kept
     private double storedAt;                 // and its time (seconds). While standing, the place stays and only the time goes on
     private final Odometer odometer = new Odometer();
@@ -190,7 +193,7 @@ public final class Recorder implements LocationListener {
             long now = wall();
             clock(now);
             if (now - fixAt > 5000) lost();
-            keep(now);
+            keep();
             if (++ticks % 12 == 1) {                 // Every 1 minute: shows in the car what to make lighter next
                 String s = load.line();
                 if (s != null) Log.i(TAG, "load: " + s + (listener == null ? ", screen away" : ", on screen") + (meter == null ? "" : ", recording") + (kwTimes == 0 ? "" : ", power " + r(lowKw, 10) + " to " + r(highKw, 10) + " kW, changed " + kwTimes + " times"));
@@ -305,7 +308,7 @@ public final class Recorder implements LocationListener {
         if (clockBase != 0) {
             if (startMs != 0) startMs += by; if (lastMs != 0) lastMs += by; if (activeMs != 0) activeMs += by; if (fixAt != 0) fixAt += by; if (goMs != 0) goMs += by; if (stillMs != 0) stillMs += by;
             for (int i = beforeMs.size(); i > 0; i--) beforeMs.add(beforeMs.remove() + by);
-            if (meter != null) store.start(id, startMs);
+            if (meter != null) flush(true, Math.max(lastMs, activeMs));
             note("signals", "the clock moved " + by / 1000 + " s");
         }
         return (clockBase = now) + up;
@@ -398,13 +401,14 @@ public final class Recorder implements LocationListener {
     /** Once at power-on: a recording that a power cut left unfinished is continued if it is less than 10 minutes old, and closed otherwise. */
     private void resume(long ms) {
         id = -1;
-        Store.Open o = store.open();
+        Store.Open o;
+        try { o = store.open(); } catch (RuntimeException e) { unsaved(e); return; }
         if (o == null) return;
         byHand = String.valueOf(o.id).equals(prefs.getString("hand", ""));
         if (ms - o.stop > PARKED_MS || ms < o.stop) {
             boolean keep = byHand || o.meter.distance >= TOO_SHORT;
-            if (!keep) store.delete(o.id);
-            store.closeAll(); note("signals", "unfinished trip closed, " + (keep ? "kept" : "not kept: under 300 m"));
+            try { if (!keep) store.delete(o.id); store.closeAll(); } catch (RuntimeException e) { unsaved(e); }
+            note("signals", "unfinished trip closed, " + (keep ? "kept" : "not kept: under 300 m"));
             send("trips", "{\"changed\":" + ms + "}"); return;       // the screen may have read the list before this
         }
         id = o.id; startMs = o.start; lastMs = activeMs = o.stop; meter = o.meter; energy = o.energy; time = new Gear(o.driving);
@@ -412,7 +416,7 @@ public final class Recorder implements LocationListener {
         long off = ms - SystemClock.elapsedRealtime() - o.stop;        // how long it was off. Below 0 it was already being measured in this ignition (only the app restarted): counting it again would double it
         own = null; compared = meter.distance + COMPARE;
         dash = Dash.load(prefs.getString("dash", ""), id, Math.max(0, off / 1000.0), meter.distance, energy.used);
-        if (off <= 0) gap(-off / 1000.0);
+        if (off <= 0) gap((ms - o.stop) / 1000.0);
         if (justOn && off > 0) { energy.sinceStart(); home = meter.distance; early(); }
         justOn = false;
         await();
@@ -452,7 +456,8 @@ public final class Recorder implements LocationListener {
         for (int[] e : rest) energy.feed(e, true);
         rest.clear(); justOn = false;
         measure(false);
-        id = store.begin(startMs);
+        id = -1;
+        try { enter(); } catch (RuntimeException e) { unsaved(e); }
         while (!before.isEmpty()) record(before.remove(), beforeMs.remove());
         measured = meter.distance;
         await();
@@ -495,21 +500,36 @@ public final class Recorder implements LocationListener {
         Log.i(TAG, name + ": " + line);
         File dir = app.getExternalFilesDir(name);
         if (dir == null) return;
-        try (FileWriter w = new FileWriter(new File(dir, name + ".txt"), true)) { w.write(new java.sql.Timestamp(System.currentTimeMillis()) + "  " + line + "\n"); }
+        File f = new File(dir, name + ".txt");
+        if (f.length() > 1000000 && !f.renameTo(new File(dir, name + "-old.txt"))) Log.w(TAG, "note not put away");      // the one before is replaced
+        try (FileWriter w = new FileWriter(f, true)) { w.write(new java.sql.Timestamp(System.currentTimeMillis()) + "  " + line + "\n"); }
         catch (IOException e) { Log.w(TAG, "note not written: " + e); }
     }
 
     private void add(int[] p) {
+        if (count == points.length) { if (count >= MOST) return; points = Arrays.copyOf(points, count * 2); }      // only while nothing can be written
         System.arraycopy(p, 0, points, count, Store.POINT);
         count += Store.POINT;
-        if (count == points.length) flush(true, lastMs);
+        if (count % (CHUNK * Store.POINT) == 0) flush(true, lastMs);
     }
 
+    /** Writes what was collected. If the storage is full, the app must not go down with it: the points stay in memory and go along with the next write that works. */
     private void flush(boolean open, long stop) {
         settle();
-        store.save(id, stop, open, gearKnown, time.driving, meter, energy, points, count);
-        count = 0;
+        try {
+            if (id < 0) enter();
+            store.save(id, startMs, stop, open, gearKnown, time.driving, meter, energy, points, count);
+            count = 0;
+            if (full) note("signals", "saved again");
+            full = false;
+        } catch (RuntimeException e) { unsaved(e); }
     }
+    /** Opens the record of this drive. While that fails, id is -1. */
+    private void enter() {
+        id = store.begin(startMs);
+        if (byHand) prefs.edit().putString("hand", String.valueOf(id)).apply();
+    }
+    private void unsaved(RuntimeException e) { if (!full) note("signals", "not saved: " + e); full = true; }
 
     private void finish(long stop) {
         if (meter == null) return;
@@ -517,7 +537,7 @@ public final class Recorder implements LocationListener {
         for (int[] p : tunnel.park()) add(p);
         time.driving = Math.min(time.driving, Math.max(0, stop - startMs) / 1000.0);       // a car where the gear cannot be read: without the 10 minutes spent waiting for the end
         boolean keep = byHand || meter.distance >= TOO_SHORT;
-        if (keep) flush(false, stop); else store.delete(id);
+        if (keep) flush(false, stop); else try { store.delete(id); } catch (RuntimeException e) { unsaved(e); }
         signals("trip finished" + (byHand ? " by hand" : "") + (keep ? "" : ", not kept: under 300 m"));
         note("signals", "trip " + compare());
         meter = null; measured = idle.distance; energyAt = 0; id = -1; count = 0;
@@ -535,8 +555,9 @@ public final class Recorder implements LocationListener {
     }
     private String place() { TripMeter.Fix f = lastFix; return f == null ? prefs.getString("at", "") : Math.round(f.lat * 1e6) + "," + Math.round(f.lon * 1e6); }
     /** The last position, for use after the ignition was off. Written inside the app only if the car has moved, at most once in 30 seconds. */
-    private void keep(long now) {
-        if (lastFix == null || now - keptAt < 30000 || place().equals(prefs.getString("at", ""))) return;
+    private void keep() {
+        long now = SystemClock.elapsedRealtime();
+        if (lastFix == null || keptAt != 0 && now - keptAt < 30000 || place().equals(prefs.getString("at", ""))) return;
         keptAt = now;
         prefs.edit().putString("at", place()).apply();
         remember();
@@ -585,7 +606,7 @@ public final class Recorder implements LocationListener {
         try {
             JSONObject o = new JSONObject().put("on", true).put("id", id).put("start", startMs).put("sec", (lastMs - startMs) / 1000).put("distance", r(m.distance, 1))
                     .put("moving", Math.round(m.moving)).put("maxSpeed", r(m.maxSpeed, 100)).put("climbed", r(m.climbed, 1)).put("descended", r(m.descended, 1))
-                    .put("driving", Math.round(time.driving)).put("gear", gearKnown ? 1 : 0).put("parked", gear == Gear.P).put("method", energy.by);
+                    .put("driving", Math.round(time.driving)).put("gear", gearKnown ? 1 : 0).put("parked", gear == Gear.P).put("method", energy.by).put("unsaved", full);
             String[] names = { "used", "total", "motor", "regen", "climate", "elec", "battery", "soc0", "soc" };
             double[] values = { energy.used, energy.total, energy.motor, energy.regen, energy.climate, energy.elec, energy.battery, energy.soc0, energy.soc };
             for (int i = 0; i < names.length; i++) if (!Double.isNaN(values[i])) o.put(names[i], r(values[i], 10));
@@ -608,6 +629,8 @@ public final class Recorder implements LocationListener {
         } });
     }
 
+    private static void point(StringBuilder b, int[] p, int i) { for (int k = 0; k < Store.POINT; k++) b.append(b.length() > 1 ? "," : "").append(k == 3 && p[i + k] == Store.NO_ALT ? "null" : String.valueOf(p[i + k])); }
+
     private String answer(String what, String arg) throws Exception {
         switch (what) {
             case "trips": { JSONArray a = store.list(200); return a.toString(); }
@@ -616,14 +639,13 @@ public final class Recorder implements LocationListener {
                 long t = Long.parseLong(arg);
                 if (meter != null && t == id && count > 0) flush(true, lastMs);     // including the points not written yet
                 String s = store.track(t, 1500);
-                if (meter == null || t != id || tunnel.held().isEmpty()) return s;
-                StringBuilder b = new StringBuilder(s).deleteCharAt(s.length() - 1);        // the screen was opened inside a tunnel: also show the points still being held
-                for (int[] p : tunnel.held()) for (int k = 0; k < p.length; k++) b.append(b.length() > 1 ? "," : "").append(k == 3 && p[k] == Store.NO_ALT ? "null" : String.valueOf(p[k]));
+                if (meter == null || t != id || count == 0 && tunnel.held().isEmpty()) return s;
+                StringBuilder b = new StringBuilder(s).deleteCharAt(s.length() - 1);        // also show what could not be written, and in a tunnel the points still being held
+                for (int i = 0; i < count; i += Store.POINT) point(b, points, i);
+                for (int[] p : tunnel.held()) point(b, p, 0);
                 return b.append(']').toString();
             }
             case "delete": if (Long.parseLong(arg) != id) store.delete(Long.parseLong(arg)); return "1";
-            // arg = "number" or "number,hide". The complete file goes to files/gpx, the one without the surroundings of start and destination to cache/part.gpx. The answer is "file name"
-            case "gpx": { File dir = app.getExternalFilesDir("gpx"); String[] a = arg.split(","); return dir == null ? "" : store.gpx(Long.parseLong(a[0]), dir, a.length > 1 ? new File(app.getCacheDir(), "part.gpx") : null); }
             case "startTrip": if (meter == null && lastFix != null) { hold = false; before.clear(); beforeMs.clear(); rest.clear(); justOn = false; begin(wall()); byHand = true; prefs.edit().putString("hand", String.valueOf(id)).apply(); summary(); return "1"; } return "0";
             case "stopTrip": if (meter == null) return "0"; hold = byHand = true; stillMs = 0; finish(Math.max(lastMs, wall())); return "1";
             default: return "";

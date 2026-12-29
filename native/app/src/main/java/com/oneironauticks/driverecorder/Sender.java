@@ -25,6 +25,7 @@ final class Sender implements Share.Way {
     private final Context app; private final Handler ui; private final Runnable shut;
     private final PhotoShare phone;
     private final ExecutorService saver = Executors.newSingleThreadExecutor();      // one at a time, in order of arrival
+    private Saved saved;                                      // used only on saver
     private int turn;                                         // the turn that was last sent or stopped: anything ready too late is not opened. Read and written while locking this
 
     /** shut = it was open for too long, taken = the phone fetched it. Both on the main thread */
@@ -37,7 +38,7 @@ final class Sender implements Share.Way {
     @Override public Photo.Tiles tiles() {
         final MapTiles maps = MapTiles.get((android.app.Application) app);
         return new Photo.Tiles() { @Override public Bitmap tile(String theme, int z, int x, int y) {
-            try (InputStream in = maps.tile(theme, z, x, y)) { return in == null ? null : BitmapFactory.decodeStream(in); } catch (IOException | RuntimeException e) { Log.w(TAG, "tile not drawn: " + e); return null; }
+            try (InputStream in = maps.tile(theme, z, x, y)) { return in == null ? null : BitmapFactory.decodeStream(in); } catch (IOException | RuntimeException | OutOfMemoryError e) { Log.w(TAG, "tile not drawn: " + e); return null; }
         } };
     }
 
@@ -49,9 +50,11 @@ final class Sender implements Share.Way {
             open(mine, ok ? jpg : null, name, done);
         } }); return; }
         // The complete GPX is always saved in the car, and the trimmed one is made separately for sending
-        Recorder.get(app).ask("gpx", t.id + (covered ? ",hide" : ""), new Recorder.Reply() { @Override public void done(final String name) { saver.execute(new Runnable() { @Override public void run() {
-            open(mine, name.isEmpty() ? null : read(covered ? new File(app.getCacheDir(), "part.gpx") : new File(app.getExternalFilesDir("gpx"), name)), name, done);
-        } }); } });
+        saver.execute(new Runnable() { @Override public void run() {
+            if (saved == null) saved = new Saved(app);
+            File part = new File(app.getCacheDir(), "part.gpx"); String name = saved.gpx(t.id, covered ? part : null);
+            open(mine, name.isEmpty() ? null : read(covered ? part : new File(app.getExternalFilesDir("gpx"), name)), name, done);
+        } });
     }
     private static byte[] read(File f) {
         byte[] b = new byte[(int) f.length()];

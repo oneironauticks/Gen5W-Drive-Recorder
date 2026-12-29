@@ -81,8 +81,9 @@ You can pick maps for a trip ahead of time, several at once.
 
 - "Pause" stops after what has been downloaded so far, and "Resume" carries on from there.
 - To take a map off the list, press it and then "Do not download".
-- If Wi-Fi drops, the list is kept. On normal Wi-Fi the download carries on by itself when the connection is back. On a phone hotspot it waits until you press "Resume".
+- If Wi-Fi drops, even for a few seconds, the list is kept. On normal Wi-Fi the download carries on by itself when the connection is back. On a phone hotspot it waits until you press "Resume".
 - The list is also kept when the car is turned off. The download carries on after you open the app again.
+- If the power goes off while a map is being written, the app goes back to the last part it knows is safe and downloads the rest again.
 - If the storage fills up partway, the download stops and the app shows how much space is missing. Make room and press "Resume".
 
 This screen hasn't been tested in a car yet.
@@ -95,6 +96,7 @@ Put the map files at the top level of the USB drive, next to `NEMESIS.data` and 
 - Keep the original file names, such as `south-korea.map`. The only exception is the US state of Georgia. Its file has the same name as the country's, so rename it to `us-georgia.map`.
 - Maps that are already in the car stay as they are.
 - Maps are copied in order of file name. If one doesn't fit, it is skipped and the app is installed anyway.
+- If a map file was cut off, for example because the USB drive was pulled out too early on the computer, the app deletes it when it opens. Copy the file to the USB drive again and reinstall.
 
 You can also add a map later. Plug in a USB drive that has the map for where you are, and press "Copy from USB" on the Map screen. This button hasn't been tested in a car yet.
 

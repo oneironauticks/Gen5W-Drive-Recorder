@@ -96,9 +96,10 @@ final class MapFiles {
         if (!fresh.renameTo(to)) throw new IOException("cannot replace");
         new File(across(to.getParentFile()), r.id + END).delete();
     }
-    /** If the power went off inside place, both folders have a map of the same country: only the newer one stays. A copy that was cut off is deleted, unless it is so new that the installer may still be writing it. */
+    /** If the power went off inside place, both folders have a map of the same country: only the newer one stays. A copy that was cut off is deleted, unless it is so new that the installer may still be writing it. A map that was cut off is deleted too: it cannot be opened, and would keep a good one from being installed. */
     void tidy() {
         for (File d : new File[] { big, home }) for (String id : ids(d, USB)) { File f = new File(d, id + USB); if (System.currentTimeMillis() - f.lastModified() > 600000L) f.delete(); }
+        for (File d : new File[] { big, home }) for (String id : ids(d)) { File f = new File(d, id + END); if (Region.broken(f)) f.delete(); }
         Set<String> twice = ids(big);
         twice.retainAll(ids(home));
         for (String id : twice) {
