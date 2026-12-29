@@ -54,7 +54,7 @@ These rules apply to `native/nemesis/pkg/NEMESIS.data`:
 - Removing the app also deletes its log folder, `/data/nemesis/logs/<app ID>`. Copy any logs you need first.
 
 ## Test the package
-`native/nemesis/check.sh` (macOS only) takes the installer from the 1.18.0 source and uses it to install, update and remove the package in `dist/drive-recorder`. It also tries an update that should be refused.
+`native/nemesis/check.sh` (macOS only) takes the installer from the 1.18.0 source and uses it to install, update and remove the package in `native/dist/drive-recorder`. It also tries an update that should be refused.
 
 Run it whenever you change `native/nemesis/pkg`. The packager checks only the description, so it won't notice if a file named there is missing. The test only imitates LivePatch and the install queue.
 

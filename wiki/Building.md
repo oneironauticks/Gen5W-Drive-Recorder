@@ -9,11 +9,11 @@ cd native
 ```
 1. Choose `1` to build without maps or `2` to include them.
 2. If you include maps, pick them by number from the ones you already have. If you have none, or you choose the last item in the list, go into a region and [pick countries or states](Maps#pick-maps-with-the-build-tool).
-3. The tool downloads the maps you don't have yet and shows the progress, speed and time left. They stay in the `map` folder, so the next build doesn't have to download them again.
+3. The tool downloads the maps you don't have yet and shows the progress, speed and time left. They stay in the `map` folder next to `native`, so the next build doesn't have to download them again.
 
 The result is always in `native/dist/drive-recorder`. When you build again, only what you chose this time stays there.
 ```
-dist/drive-recorder/
+native/dist/drive-recorder/
   NEMESIS.data
   com.oneironauticks.driverecorder.zip
   south-korea.map        only if you included maps

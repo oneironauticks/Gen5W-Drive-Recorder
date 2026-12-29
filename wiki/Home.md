@@ -13,7 +13,7 @@ The [README](../#readme) explains what the app does and how to install it. This 
 ## Building
 | Page | What is in it |
 |---|---|
-| [Setting up your computer](Setting-up-your-computer) | What to install on macOS, Linux and Windows |
+| [Setting up your computer](Setting-up-your-computer) | How to get the source, what is in each folder, and what to install on macOS, Linux and Windows |
 | [Building](Building) | How to make the files for the USB drive, all the commands, and how to publish a release |
 | [Signing key](Signing-key) | Why updates need the same key, and how to move it or back it up |
 | [Packaging for NEMESIS](Packaging-for-NEMESIS) | Version, app ID, package rules and tests, for people who change the app |

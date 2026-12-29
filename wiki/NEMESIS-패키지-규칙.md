@@ -54,7 +54,7 @@ export NEMESIS_SRC="$HOME/hmg_nemesis/NEMESIS Source/native"
 - 앱을 지우면 로그 폴더 `/data/nemesis/logs/<앱 ID>`도 지워집니다. 필요한 로그는 먼저 복사해 두세요.
 
 ## 패키지 시험하기
-`native/nemesis/check.sh`(맥 전용)는 1.18.0 소스의 설치기로 `dist/drive-recorder`의 패키지를 설치하고, 업데이트하고, 지워 봅니다. 거절되어야 하는 업데이트도 시험합니다.
+`native/nemesis/check.sh`(맥 전용)는 1.18.0 소스의 설치기로 `native/dist/drive-recorder`의 패키지를 설치하고, 업데이트하고, 지워 봅니다. 거절되어야 하는 업데이트도 시험합니다.
 
 `native/nemesis/pkg`를 고칠 때마다 실행하세요. 조립기는 설명만 검사하기 때문에, 설명에 적힌 파일이 빠져 있어도 알아채지 못합니다. 이 시험에서 LivePatch와 설치 대기열은 흉내만 냅니다.
 

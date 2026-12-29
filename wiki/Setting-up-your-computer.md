@@ -8,13 +8,30 @@ You only have to do this once per computer. The macOS steps are tested. **The Li
 | JDK | 17 |
 | Android SDK | `platforms;android-35`, `build-tools;35.0.1` |
 | Signing key | The first build creates one. If the car already has an app built on another computer, [copy the key from that computer first](Signing-key) |
-| Source | The whole `gen5w-drive` folder, because the build also uses the recording code in `android` and the list of maps |
 
 To download maps only (`maps` and `get`), you just need Python.
 
 The first build downloads Gradle and the libraries. If you have Android Studio, you can get the SDK by turning on API 35 and Build-Tools 35.0.1 in its SDK Manager. Either way, the SDK asks you to accept its license.
 
-Run the commands below in the `gen5w-drive/native` folder. The last one, `check`, tells you if anything is still missing. On Linux and Windows, run the tool's own test once as well, with `python3 tools/drive_test.py` (`py tools/drive_test.py` on Windows). It works offline.
+## Get the source
+```bash
+git clone https://github.com/oneironauticks/Gen5W-Drive-Recorder.git
+cd Gen5W-Drive-Recorder/native
+```
+If you don't have Git, choose Code > Download ZIP on GitHub and unzip the file. That folder is called `Gen5W-Drive-Recorder-main`.
+
+Keep the whole folder. The build tool in `native` also uses `android` and `licenses`.
+
+| Folder | What is in it |
+|---|---|
+| `native` | The app's screens, the build tool `drive.py` and the NEMESIS package |
+| `android` | The recording code and the list of maps |
+| `licenses` | The license texts that go into the app |
+| `docs/pictures` | The screenshots in the README and the drawing of the app icon |
+| `wiki` | A copy of these pages |
+| `map` | The maps you download. The build tool creates this folder |
+
+Run all commands in the `native` folder. In the steps below, the last one, `check`, tells you if anything is still missing. On Linux and Windows, run the tool's own test once as well, with `python3 tools/drive_test.py` (`py tools/drive_test.py` on Windows). It works offline.
 
 ## macOS
 ```bash
@@ -47,7 +64,7 @@ tar -xf commandlinetools-win-13114758_latest.zip
 .\cmdline-tools\bin\sdkmanager.bat --sdk_root="$env:USERPROFILE\android-sdk" "platforms;android-35" "build-tools;35.0.1"
 py drive.py check
 ```
-- Keep the project in a short path with English letters only, such as `C:\gen5w-drive`. The Android build tools don't accept other letters.
+- Keep the project in a short path with English letters only, such as `C:\Gen5W-Drive-Recorder`. The Android build tools don't accept other letters.
 - If Gradle stops with `Unable to establish loopback connection`, create `C:\Temp` and run `$env:JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:\Temp"` first.
 
 ## If you installed them somewhere else

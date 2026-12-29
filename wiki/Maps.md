@@ -24,7 +24,7 @@ You can't delete a map in the app. Uninstalling the app with NEMESIS removes all
 
 ## Download in the car
 1. Connect the car to Wi-Fi.
-2. If you have no map for where you are, the Drive screen offers it. Press "Get" there or on the Map screen.
+2. If you have no map for where you are, the Drive screen offers it. Press the button that names your region there, such as "Get South Korea (275MB)", or press "Get map" on the Map screen.
 
 The first map downloads by itself if only one map covers your location and the Wi-Fi isn't a phone hotspot. If it might be a hotspot, the app tells you how much data the map will use. When a download over a hotspot is interrupted, it waits until you press "Resume download".
 
@@ -63,7 +63,7 @@ Go into a region and add countries or states one at a time. You can't download a
 - Your picks stay when you move to another region. After each one the tool shows the total size, and it warns you when the total goes over 2000 MB.
 - `*` marks maps you already have. `!` marks a single map over 2000 MB.
 - `georgia` is both a country and a US state, so the tool asks which one you mean. You can skip the question by typing `europe/georgia` for the country or `us-georgia` for the state.
-- Downloaded maps stay in the `map` folder. You can copy them from there straight to a USB drive.
+- Downloaded maps stay in the `map` folder next to `native`. You can copy them from there straight to a USB drive.
 - You can't get less than one whole map, for example only part of California.
 
 ## Updates
