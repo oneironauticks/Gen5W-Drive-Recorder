@@ -23,6 +23,8 @@
             </intent-filter>
         </activity>
         <service android:name="com.oneironauticks.driverecorder.RecorderService" android:exported="false" />
+        <!-- In its own process, so that nothing else in the app can hold it up (BatteryService) -->
+        <service android:name="com.oneironauticks.driverecorder.BatteryService" android:process=":listen" android:exported="false" />
         <receiver android:name="com.oneironauticks.driverecorder.RecorderService$Boot">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
