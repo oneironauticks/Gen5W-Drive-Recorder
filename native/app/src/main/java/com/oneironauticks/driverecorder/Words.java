@@ -25,6 +25,11 @@ final class Words {
     static String efficiency(Trip t) { return t == null || Double.isNaN(t.efficiency()) ? say("전비", "Efficiency") : t.car ? say("계기판 전비", "From cluster") : say("앱 계산 전비", "From app"); }
     /** The same on the shared photo, where there is room and whoever gets it does not know the screen */
     static String shared(Trip t) { return Lang.ko() || Double.isNaN(t.efficiency()) ? efficiency(t) : t.car ? "Efficiency (cluster)" : "Efficiency (app)"; }
+    /** "22:41 arrival", or how long it still takes. "" if the guidance does not say */
+    static String arrival(Turn t) {
+        if (t.arrive >= 0) { String at = t.arrive / 60 + (t.arrive % 60 < 10 ? ":0" : ":") + t.arrive % 60; return say(at + " 도착", "ETA " + at); }
+        return t.left < 0 ? "" : say(time(t.left * 60) + " 남음", time(t.left * 60) + " left");
+    }
     // ---- dates ----
     private static final String WEEK = "일월화수목금토"; private static final String[] DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }, MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     private static Calendar at(long ms) { Calendar c = Calendar.getInstance(); c.setTimeInMillis(ms); return c; }

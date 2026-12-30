@@ -68,7 +68,7 @@ abstract class Hud {
         c.drawBitmap(plate, x, y, null);
     }
     void stamp(Canvas c, float w, float h) { }
-    /** The indigo panel (contour pattern) and the sheet on top of it */
+    /** The indigo panel (contour pattern) and the sheet on top of it, from top down. No sheet if top = h */
     final void panel(Canvas c, float w, float h, float top) {
         Paint p = s.p;
         p.setShader(new LinearGradient(w * .2f, 0, w * .8f, h, s.fill0, s.fill1, Shader.TileMode.CLAMP)); p.setColor(0xffffffff); p.setStyle(Paint.Style.FILL); c.drawRoundRect(new RectF(0, 0, w, h), 40, 40, p); p.setShader(null);
@@ -77,7 +77,7 @@ abstract class Hud {
         for (float[] k : CONTOUR) { if (Math.min(k[0], k[1]) > top) break; Path land = new Path(); land.moveTo(-20, k[0]); land.cubicTo(90, k[1], 150, k[2], 270, k[3]); land.cubicTo(390, 2 * k[3] - k[2], 460, k[4], 600, k[5]); c.drawPath(land, p); }
         p.setStyle(Paint.Style.FILL);
         c.restore();
-        s.box(c, 8, top, w - 16, h - 8 - top, 32, s.face);
+        if (top < h) s.box(c, 8, top, w - 16, h - 8 - top, 32, s.face);
     }
     private static final float[][] CONTOUR = { { 30, -40, 80, 16, -60, 10 }, { 74, 8, 118, 60, -7, 54 }, { 118, 56, 156, 104, 46, 98 }, { 162, 104, 194, 148, 99, 142 }, { 206, 152, 232, 192, 152, 186 }, { 250, 200, 270, 236, 205, 230 }, { 294, 248, 308, 280, 258, 274 }, { 338, 296, 346, 324, 311, 318 } };
     /** Choice buttons: a light background on indigo, only the chosen one white. Named name0, name1, ... */
@@ -97,10 +97,11 @@ abstract class Hud {
         s.text(c, text, x + 28, y + 38, 22, Skin.MEDIUM, ink); spot(name, x, y, wide, 60, 5); return x;
     }
     /** The name in a row of a list: smaller if it is long, and cut if even that is not enough (letters smaller still are hard to read in the car). Returns its end */
-    final float fit(Canvas c, String name, float x, float y, float most, int color) {
-        float k = Math.min(1, most / s.width(name, 22, Skin.MEDIUM));
-        if (k < 0.75f) { k = 0.75f; while (name.length() > 1 && k * s.width(name + "...", 22, Skin.MEDIUM) > most) name = name.substring(0, name.length() - 1); name = name.trim() + "..."; }
-        return s.text(c, name, x, y, 22 * k, Skin.MEDIUM, color);
+    final float fit(Canvas c, String name, float x, float y, float most, int color) { return fitted(c, name, x, y, most, 22, color); }
+    final float fitted(Canvas c, String name, float x, float y, float most, float size, int color) {
+        float k = Math.min(1, most / s.width(name, size, Skin.MEDIUM));
+        if (k < 0.75f) { k = 0.75f; while (name.length() > 1 && k * s.width(name + "...", size, Skin.MEDIUM) > most) name = name.substring(0, name.length() - 1); name = name.trim() + "..."; }
+        return s.text(c, name, x, y, size * k, Skin.MEDIUM, color);
     }
     /** The mark on the map of this place. Returns its width */
     final float near(Canvas c, float x, float y, boolean seen) {
@@ -409,6 +410,8 @@ abstract class Hud {
         boolean chart, told;
         /** the folded side, and the width covered by panels on either side */
         boolean foldL, foldR; float left = DOCK, right = PANEL;
+        /** the guidance box is on the screen */
+        boolean led;
         int mode; double[] ruler = { 50, 100 };
         /** idling counts in the efficiency */
         boolean idle;
@@ -419,7 +422,7 @@ abstract class Hud {
         @Override void paint(Canvas c) {
             float r = w - right, wide;
             if (chart) { where(c); String t = Legal.title(); wide = s.width(t, 22, Skin.MEDIUM) + 76; button(c, "legal", r - wide, EDGE, wide, Skin.PAGE, t); } else if (past) saved(c, r); else { if (v.on || v.fix) split(c, r, v.on); idling(c, r); }
-            if (!chart) { if (marks < 0) handle(c, "foldl", left - 8, h / 2, foldL); if (marks < 0 || w >= SLIM) handle(c, "foldr", foldR && w >= SLIM ? w - STOCK : r - 24, h / 2, !foldR); }
+            if (!chart) { if (marks < 0) handle(c, "foldl", left - (led ? 24 : 8), h / 2, foldL); if (marks < 0 || w >= SLIM) handle(c, "foldr", foldR && w >= SLIM ? w - STOCK : r - 24, h / 2, !foldR); }
             if (v.valetOn) { s.center(c, Words.say("발레 모드에서는 경로를 표시하지 않습니다", "The route is hidden in valet mode"), (r + left) / 2, h / 2 + 9, 26, Skin.PLAIN, s.line1); return; }
             scale(c);
             float up = tight() ? 72 : 0;
