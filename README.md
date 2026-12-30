@@ -72,7 +72,7 @@ Updating keeps your recordings and maps. **Uninstalling the app also deletes you
 ## Privacy
 - Your routes and recordings are stored only in the car. They leave it only when you share them.
 - The only server the app connects to is the map server (`download.mapsforge.org`). It doesn't send your location there, but the server can see which map you download.
-- To show guidance on the map, the app reads the messages sent to the instrument cluster from the car's system log. It never saves or shares the road names in them.
+- To show guidance on the map, the app reads the messages sent to the instrument cluster from the car's system log. It never saves or shares the road names.
 
 ## Building
 You need Python 3.8 or later, JDK 17 and the Android SDK. The commands are the same on macOS, Linux and Windows, except that on Windows you type `py drive.py` instead of `./drive.py`. Building on Linux and Windows hasn't been tested yet.

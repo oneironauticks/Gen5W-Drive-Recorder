@@ -16,11 +16,12 @@ final class Cluster {
     private static final String SENT = "send_data: c => m : ";
     private static final int LOGGED = 64;                // bytes of a message in the log. Names and lanes can be longer, and are cut there
     private static final int SILENT = 30;                // x 100 m driven without a word about the turn. Standing does not count: some phones say nothing then, for minutes
-    private static final String[] UNITS = { "m", "km", "mi", "ft", "yd" };
+    private static final int MORE = 30;                  // m. If the way to the turn grows by more than this, it is another turn
+    private static final String[] UNITS = { "m", "km", "mi", "ft", "yd" }; private static final double[] METERS = { 1, 1000, 1609.344, .3048, .9144 };
     private static final int[] TO = { 0, 0, 45, 90, 135, -180, -135, -90, -45 };         // degrees of the arrows on a lane, 1 to 8
 
     private final int[] b = new int[LOGGED]; private int n;      // the message being read
-    private boolean on, word; private int code, angle, next, arrive = -1, left = -1, at;
+    private boolean on, word, fresh; private int code, angle, next, arrive = -1, left = -1, at, way;
     private String far = "", unit = "", road = "", lanes = "", rest = "", restUnit = "";
     private final Set<Integer> known = new HashSet<>(); private String news = "";
 
@@ -45,12 +46,13 @@ final class Cluster {
     private boolean damaged() { first(-3, "a damaged message"); return false; }
 
     private boolean turn() {
-        int c = b[8];
+        int c = b[8], a = b[11] * 15 / 2, m;
         if (c == 0 || c == 1 || c == 8) { if (on) say("ended"); over(); return true; }
         if (b[11] > 48) return damaged();
         if (!on) say("started");
         first(c, "turn " + Integer.toHexString(c));
-        on = word = true; code = c; angle = b[11] * 15 / 2; far = far(b[12] << 8 | b[13], b[14] & 0xf0 | b[15] & 15); unit = far.isEmpty() ? "" : UNITS[b[14] >> 4];
+        far = far(b[12] << 8 | b[13], b[14] & 0xf0 | b[15] & 15); unit = far.isEmpty() ? "" : UNITS[b[14] >> 4]; m = far.isEmpty() ? -1 : (int) (Double.parseDouble(far) * METERS[b[14] >> 4]);
+        fresh |= !on || c != code || a != angle || m > way + MORE; on = word = true; code = c; angle = a; way = m;
         return true;
     }
     private boolean trip() {
@@ -67,9 +69,9 @@ final class Cluster {
     }
     private boolean text(int end, boolean cut) {
         switch (b[8]) {
-            case 0xf0: first(0x200, "a road name"); road = name(end, cut); return true;
+            case 0xf0: first(0x200, "a road name"); String name = name(end, cut); fresh |= !name.equals(road); road = name; return true;
             case 0xf1: lanes = lanes(end); return true;
-            case 0xf2: next = b[9] > 1 && end > 11 ? b[11] : 0; if (next != 0) first(0x300 + next, "then " + Integer.toHexString(next)); return true;
+            case 0xf2: int then = b[9] > 1 && end > 11 ? b[11] : 0; fresh |= then != next; next = then; if (next != 0) first(0x300 + next, "then " + Integer.toHexString(next)); return true;
             default: return false;                               // the destination and others: not looked at
         }
     }
@@ -99,10 +101,16 @@ final class Cluster {
     }
     void over() { on = false; far = unit = road = lanes = rest = restUnit = ""; next = 0; arrive = left = -1; }
 
-    /** For the screen (Turn) */
-    String now() {
+    /** Whether there is guidance now */
+    boolean on() { return on; }
+    /** Once for every new turn: another picture, another road, another turn after it, or suddenly a longer way */
+    boolean fresh() { boolean f = fresh; fresh = false; return f; }
+
+    /** For the screen (Turn). more = the turns after this one, if a package tells them */
+    String now(Ahead more) {
+        String u = unit.isEmpty() ? restUnit : unit, then = more == null ? null : more.then(code, u.equals("mi") || u.equals("ft") || u.equals("yd")); if (then == null && next != 0) then = "{\"code\":" + next + "}";
         return !on ? OFF : "{\"on\":true,\"code\":" + code + ",\"angle\":" + angle + (far.isEmpty() ? "" : ",\"far\":\"" + far + "\",\"unit\":\"" + unit + "\"") + (road.isEmpty() ? "" : ",\"road\":" + JSONObject.quote(road))
-                + (lanes.isEmpty() ? "" : ",\"lanes\":[" + lanes + "]") + (next == 0 ? "" : ",\"then\":{\"code\":" + next + "}") + (rest.isEmpty() ? "" : ",\"rest\":\"" + rest + "\",\"restUnit\":\"" + restUnit + "\"")
+                + (lanes.isEmpty() ? "" : ",\"lanes\":[" + lanes + "]") + (then == null ? "" : ",\"then\":" + then) + (rest.isEmpty() ? "" : ",\"rest\":\"" + rest + "\",\"restUnit\":\"" + restUnit + "\"")
                 + (arrive < 0 ? "" : ",\"arrive\":" + arrive) + (left < 0 ? "" : ",\"left\":" + left) + "}";
     }
     /** For the log, since the last call: when guidance started and ended, and what came for the first time. Numbers and kinds only, no names. null if there is nothing */

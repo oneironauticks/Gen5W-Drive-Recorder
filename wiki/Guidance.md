@@ -14,6 +14,13 @@ The road name and the numbers in the picture are only examples.
 
 The numbers and units are the ones sent to the cluster, and the app works nothing out itself. If no lanes or no arrival time were sent, that part is missing from the box.
 
+## How far the turn after that is
+The cluster is told what kind of turn follows the next one, but not how far it is. A guidance package can tell the app directly. The box then gets one more row, with the distance between the two turns and the name of the second road. Below it are the distance to the destination and the arrival time.
+
+![The box with the turn after the next one](https://raw.githubusercontent.com/oneironauticks/Gen5W-Drive-Recorder/main/docs/pictures/guidance-ahead-en.png)
+
+The app finds such a package by itself, so there is nothing to set up. Without one, the box looks like the first picture. No package does this yet. If you make one, see [For package authors](#for-package-authors).
+
 ## Where the guidance comes from
 The app reads the messages the car sends to the cluster, so it doesn't matter what is guiding you: the stock map, Android Auto, CarPlay or a turn-by-turn package for NEMESIS. If there is no guidance on the cluster, there is none in the app. In some cars, guidance from a phone reaches the cluster only with a turn-by-turn package.
 
@@ -31,4 +38,32 @@ So far this has been tested only with recorded messages. It hasn't been tried in
 ## What the app reads
 - The messages are in the car's system log. The app asks for the lines of a single stock program, the one that sends them, and uses only the ones about the route.
 - Road names stay in memory while you are being guided. The app never saves them, writes them to a log or shares them, and it ignores the name of the destination.
+- During guidance, while the app is on the screen, it also asks the running programs of the car whether they know the turns ahead. The question carries no data.
 - The app sends nothing to the cluster.
+
+## For package authors
+Your package can tell the app about the turns ahead by answering a question. What it sends to the cluster stays the same.
+
+1. While the cluster is guiding and the app is on the screen, the app sends the broadcast `com.oneironauticks.driverecorder.ASK_TURNS`. It does so at every new turn and every 5 seconds in between.
+2. If your package is the one guiding right now and knows the turns ahead, answer with the broadcast `com.oneironauticks.driverecorder.TURNS`. If not, don't answer.
+
+| Extra | Type | Content |
+|---|---|---|
+| `code` | `int[]` | The picture numbers of the turns, the same ones you pass to `updateTBTInfo`. The first one is the turn the cluster shows now |
+| `meters` | `int[]` | How far each turn is from the one before it, in meters, or -1 if you don't know. The first number isn't used |
+| `road` | `String[]` | The road each turn leads to, or an empty string. You can leave this extra out |
+
+```java
+context.registerReceiver(new BroadcastReceiver() {
+    @Override public void onReceive(Context c, Intent question) {
+        if (!guiding) return;
+        c.sendBroadcast(new Intent("com.oneironauticks.driverecorder.TURNS").setPackage("com.oneironauticks.driverecorder")
+                .putExtra("code", codes).putExtra("meters", meters).putExtra("road", roads));
+    }
+}, new IntentFilter("com.oneironauticks.driverecorder.ASK_TURNS"));
+```
+
+- All arrays need the same length.
+- The app uses an answer only if its first picture is the one on the cluster.
+- The app takes answers only from root and from programs that have the permission `android.permission.DEVICE_POWER`. Ordinary apps can't get it. The stock Android Auto, CarPlay and map apps have it, so a package that patches one of them can answer.
+- Try to answer within 0.3 seconds, so that the box changes only once when a new turn comes.

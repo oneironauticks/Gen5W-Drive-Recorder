@@ -197,12 +197,20 @@ public final class Recorder implements LocationListener {
     /** Follows the guidance on the cluster. Without the permission there is no box on the map, and everything else goes on */
     private void guidance() {
         if (app.checkCallingOrSelfPermission(Manifest.permission.READ_LOGS) != PackageManager.PERMISSION_GRANTED) { note("signals", "guide: not allowed to read the log of the car"); return; }
-        new ClusterLog() {
+        final ClusterLog log = new ClusterLog() {
             @Override boolean shown() { return listener != null; }
             @Override int odometer() { return odo; }
             @Override void told(final String json) { rec.post(new Runnable() { @Override public void run() { guide = json; send("guide", json); } }); }
             @Override void note(final String line) { rec.post(new Runnable() { @Override public void run() { Recorder.this.note("signals", line); } }); }
-        }.start();
+            @Override void ask() { app.sendBroadcast(new Intent(Ahead.ASK).addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND)); }          // reaches only what is running already
+        };
+        app.registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                try { log.answer(Ahead.of(i.getIntArrayExtra("code"), i.getIntArrayExtra("meters"), i.getStringArrayExtra("road"))); }
+                catch (RuntimeException e) { Log.w(TAG, "turns that cannot be read", e); }
+            }
+        }, new IntentFilter(Ahead.TURNS), Ahead.NEEDS, rec);
+        log.start();
     }
 
     /** Once, from 1 minute of satellite positions: writes how far the GPS and navigation altitudes are from the height above sea level in the satellite sentences (GGA), and which geoid height the device uses. This tells in the car why the altitude is off. In a garage the sentences come without satellites and with an altitude of 0: they do not count. */

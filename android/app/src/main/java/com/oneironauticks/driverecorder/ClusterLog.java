@@ -8,13 +8,16 @@ import java.io.InputStreamReader;
  * Follows what the instrument cluster is told (Cluster) in the car's system log, and tells when the guidance changed. logcat hands over the lines of one stock program only, the one that sends these messages.
  * It goes on while the screen is away, only less often: a phone may say nothing for minutes while the car stands, and the guidance has to be there when the screen opens.
  * Needs the permission READ_LOGS, which is given when the app is installed (post.sh).
+ * While the box is on the screen, it also asks the package that guides for the turns after this one (Ahead). Most packages do not answer, and then nothing changes.
  */
 abstract class ClusterLog extends Thread {
     private static final long SHOWN_MS = 200, AWAY_MS = 2000, AGAIN_MS = 60000;
     private static final long BURST_MS = 50;             // one update is several messages within a few hundredths of a second. They are shown together
+    private static final long ASK_MS = 5000, WAIT_MS = 300, KNOWN_MS = 3 * ASK_MS;
 
     private final Cluster cluster = new Cluster();
     private String told = Cluster.OFF;
+    private volatile Ahead ahead; private long asked, heard; private int calls;        // asked, heard = when, 0 = not yet
     ClusterLog() { super("guide"); }
 
     // All called on this thread
@@ -22,6 +25,7 @@ abstract class ClusterLog extends Thread {
     abstract int odometer();
     abstract void told(String json);
     abstract void note(String line);
+    abstract void ask();
     Process open() throws IOException { return new ProcessBuilder("logcat", "-b", "system", "-v", "raw", "-s", "MicomD:D").redirectErrorStream(true).start(); }
 
     @Override public void run() {
@@ -41,7 +45,7 @@ abstract class ClusterLog extends Thread {
             for (String s; (s = r.readLine()) != null; ) {
                 cluster.line(s); sleep(shown() ? SHOWN_MS : AWAY_MS);
                 for (int i = 0; i < 4 && more(r); i++) sleep(BURST_MS);
-                cluster.drove(odometer()); tell();
+                cluster.drove(odometer()); look(); tell();
             }
         } finally { p.destroy(); }
         return "logcat " + p.waitFor();
@@ -52,8 +56,23 @@ abstract class ClusterLog extends Thread {
         for (String s; r.ready() && (s = r.readLine()) != null; ) route |= cluster.line(s);
         return route;
     }
+    /** Asks at every new turn, and now and then because the route can change. A package that has just answered gets a moment to answer again, so that the box changes once and not twice */
+    private synchronized void look() throws InterruptedException {
+        long now = now(); if (cluster.fresh()) { ahead = null; asked = 0; }
+        if (!shown() || !cluster.on() || asked != 0 && now - asked < ASK_MS) return;
+        boolean known = heard != 0 && now - heard < KNOWN_MS; if (!known) ahead = null;
+        asked = now; ask(); if (heard == 0 && ++calls == 5) note("guide: nobody tells the turns after this one");
+        for (long left; known && ahead == null && (left = asked + WAIT_MS - now()) > 0; ) wait(left);
+    }
+    /** The answer to ask. Comes on another thread. null = it could not be read */
+    final synchronized void answer(Ahead a) {
+        if (a == null) return;
+        if (heard == 0) note("guide: a package tells the turns after this one");
+        ahead = a; heard = now(); notifyAll();
+    }
+    private static long now() { return System.nanoTime() / 1000000; }
     private void tell() {
-        String s = cluster.now(), news = cluster.news();
+        String s = cluster.now(ahead), news = cluster.news();
         if (!s.equals(told)) told(told = s);
         if (news != null) note("guide: " + news);
     }
