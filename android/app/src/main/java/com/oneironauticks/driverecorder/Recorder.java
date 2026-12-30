@@ -75,6 +75,9 @@ public final class Recorder implements LocationListener {
     private TripMeter meter;                 // null = not recording
     private EnergyMeter energy = new EnergyMeter();
     private String own;                      // how EnergyMeter worked out the energy used. null = not read yet since power-on
+    private final EnergyMeter.Loss loss = new EnergyMeter.Loss();      // learned from the cluster and saved ("loss")
+    private int output, average;             // the car's total output and average efficiency last written to the log
+    private double risen;                    // distance at which the altitudes were last written to the log
     private Gear time = new Gear(0);
     private long id, startMs, lastMs, activeMs, fixAt;      // activeMs = when the car was last in use
     private long clockBase;                  // the car's clock - time since boot. 0 = not yet
@@ -167,7 +170,8 @@ public final class Recorder implements LocationListener {
             catch (RuntimeException e) { Log.w(TAG, "no GPS provider", e); }
             altitudes(lm);
             navigation();
-            if (!"1".equals(prefs.getString("mended", ""))) try { store.mend(); prefs.edit().putString("mended", "1").apply(); } catch (RuntimeException e) { Log.w(TAG, "old records not mended", e); }
+            loss.part = Double.parseDouble(prefs.getString("loss", String.valueOf(loss.part)));
+            if (!"2".equals(prefs.getString("mended", ""))) try { store.mend(); prefs.edit().putString("mended", "2").apply(); } catch (RuntimeException e) { Log.w(TAG, "old records not mended", e); }
             owed = prefs.getString("owed", ""); if (owed.isEmpty()) owed = null;
             clock(wall());         // continues an interrupted recording at once, before there is a position
             resendNow();
@@ -183,13 +187,13 @@ public final class Recorder implements LocationListener {
         }, new IntentFilter(NAVI), null, rec);
     }
 
-    /** Once, from 1 minute of satellite positions: writes how far the GPS and navigation altitudes are from the height above sea level in the satellite sentences (GGA), and which geoid height the device uses. This tells in the car why the altitude is off. */
+    /** Once, from 1 minute of satellite positions: writes how far the GPS and navigation altitudes are from the height above sea level in the satellite sentences (GGA), and which geoid height the device uses. This tells in the car why the altitude is off. In a garage the sentences come without satellites and with an altitude of 0: they do not count. */
     private void altitudes(final LocationManager lm) {
         lm.addNmeaListener(new GpsStatus.NmeaListener() {
             private int n, navs; private double sum, nav;
             @Override public void onNmeaReceived(long t, String s) {
                 String[] a = s.split(",");
-                if (a.length < 12 || !a[0].endsWith("GGA") || a[6].equals("0") || lastFix == null || lastFix.dark || Double.isNaN(gpsAlt)) return;
+                if (a.length < 12 || !a[0].endsWith("GGA") || a[6].equals("0") || a[7].compareTo("04") < 0 || lastFix == null || lastFix.dark || Double.isNaN(gpsAlt)) return;
                 try {
                     double gga = Double.parseDouble(a[9]), v = height.nav(SystemClock.elapsedRealtime() / 1000.0);
                     if (!Double.isNaN(v)) { navs++; nav += v - gga; }
@@ -202,6 +206,14 @@ public final class Recorder implements LocationListener {
         });
     }
 
+    /** Every minute on the way: both altitudes side by side, to find out which of the two is right */
+    private void heights() {
+        if (meter == null || Math.abs(meter.distance - risen) < 100) return;
+        risen = meter.distance; double gps = lastFix == null || lastFix.dark || gpsAlt == 0 ? Double.NaN : gpsAlt;
+        note("signals", "altitude at " + r(risen / 1000, 10) + " km: gps " + high(gps) + ", navigation " + high(height.nav(SystemClock.elapsedRealtime() / 1000.0)));
+    }
+    private static String high(double m) { return Double.isNaN(m) ? "none" : Math.round(m) + " m"; }
+
     /** Measures the standing time and tells the screen even when positions stop. */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -213,6 +225,7 @@ public final class Recorder implements LocationListener {
                 String s = load.line();
                 if (s != null) Log.i(TAG, "load: " + s + (listener == null ? ", screen away" : ", on screen") + (meter == null ? "" : ", recording") + (kwTimes == 0 ? "" : ", power " + r(lowKw, 10) + " to " + r(highKw, 10) + " kW, changed " + kwTimes + " times"));
                 kwTimes = 0;
+                heights();
             }
             rec.postDelayed(this, 5000);
         }
@@ -374,14 +387,22 @@ public final class Recorder implements LocationListener {
     /** Reads the energy values. */
     private void measure(boolean parked) {
         if (!vehicle.hasEnergy()) return;
-        energy.feed(vehicle.energy(true), parked);
+        int[] raw = vehicle.energy(true);
+        energy.feed(raw, parked);
         own = energy.by;
         settle();
+        steps(raw[EnergyMeter.TOTAL], vehicle.average());
+    }
+    /** Writes to the log whenever the total output or the average efficiency of the car has moved on. The cluster counts in them on the way too, so this shows whether the number here could follow it more closely */
+    private void steps(int now, int mean) {
+        if (now < 0 || mean <= 0 || now == output && mean == average) return;
+        output = now; average = mean;
+        note("signals", "the car counts " + now * 100 + " Wh and " + mean + " on average at " + r(meter.distance / 1000, 100) + " km: " + Math.round(energy.used) + " Wh here, " + energy.report());
     }
     /** With or without what was used in P: the switch may have been changed since the last reading */
     private void settle() {
         if (own == null) return;
-        energy.idling = idling();
+        energy.idling = idling(); energy.loss = loss;
         energy.count();
         if (energy.idling) energy.by = IDLE;
     }
@@ -404,8 +425,9 @@ public final class Recorder implements LocationListener {
         double eff = vehicle.last();
         if (!on && (!vehicle.closed() || Double.isNaN(eff))) return;        // not here yet
         String s = null;
-        try { s = on ? "the car was driven on after the last drive, so the number of the cluster is not about it" : eff == 0 ? "the cluster has no efficiency for the last drive" : store.confirm(o[0], eff); } catch (RuntimeException e) { unsaved(e); }
+        try { s = on ? "the car was driven on after the last drive, so the number of the cluster is not about it" : eff == 0 ? "the cluster has no efficiency for the last drive" : store.confirm(o[0], eff, loss); } catch (RuntimeException e) { unsaved(e); }
         note("signals", s);
+        prefs.edit().putString("loss", String.valueOf(loss.part)).apply();
         if (owed.equals(prefs.getString("owed", ""))) prefs.edit().putString("owed", "").apply();
         owed = null; with = ""; anew = 0;
         send("trips", "{\"changed\":" + wall() + "}");

@@ -20,7 +20,11 @@ Leave it on if you want the efficiency to match the instrument cluster, which al
 ## How efficiency is counted
 The app divides the distance by the energy the car reports for the motors, climate, electronics and battery care. Energy recovered by braking is subtracted, and charging isn't counted.
 
-While you drive, the number can differ slightly from the one on the instrument cluster. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. In History, the title above the efficiency tells you which one you are looking at:
+The car's figure for the motors leaves out what is lost between the battery and the motors. The cluster counts that loss, so the app adds it: 7% of the energy the motors use for driving, to begin with.
+
+While you drive, the number can differ slightly from the one on the instrument cluster. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. The app also uses the difference to correct the 7% for the next drive. The 7% was measured on two city drives of 18 km, so on other roads the number can be a few percent off at first.
+
+In History, the title above the efficiency tells you which one you are looking at:
 
 - "From cluster" is the final number from the instrument cluster.
 - "From app" is the app's own calculation.
@@ -34,8 +38,6 @@ A drive keeps the app's number in these cases:
 - The drive was recorded with a version before 1.0.5.
 
 If you turn the car off only briefly, the cluster may go on counting as if it were one drive. The app saves two drives and gives both the same number once the cluster has finished.
-
-Taking over the number from the cluster hasn't been tested in a car yet.
 
 ## Units
 The app uses the efficiency unit that is set in the car.

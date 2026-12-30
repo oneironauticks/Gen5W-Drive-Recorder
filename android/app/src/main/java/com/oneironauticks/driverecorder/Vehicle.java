@@ -100,7 +100,7 @@ final class Vehicle {
     int ignition() { if (lit != null) try { return Boolean.TRUE.equals(lit.invoke(bcm)) ? 1 : 0; } catch (Throwable e) { say("getIGNStatus failed", e); } return -1; }
     /** Odometer, in steps of 100 m. -1 if it cannot be read */
     int odometer() { return status(ODO); }
-    /** Odometer when the ignition was last turned on, in steps of 100 m. -1 if it cannot be read */
+    /** Odometer when the ignition was last turned on, or when the head unit came back after that, in steps of 100 m. -1 if it cannot be read */
     int startOdometer() { double km = read(record, home, (byte) 1); return km > 0 ? (int) Math.round(km * 10) : -1; }
     /** Time moving and time standing in this ignition (seconds). NaN if it cannot be read */
     double drove() { return read(record, drove); }

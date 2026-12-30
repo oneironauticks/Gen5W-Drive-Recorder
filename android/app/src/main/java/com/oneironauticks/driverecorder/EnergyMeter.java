@@ -10,8 +10,8 @@ package com.oneironauticks.driverecorder;
  * motors (net of regen) = no. 71 + 72 Wh, signed 16 bit   regen = no. 89 + 90 Wh
  * climate = no. 66 Wh   electronics = no. 73 x 10 Wh   battery care = no. 68 x 100 + no. 52 Wh
  *
- * The energy used is the sum of the items (motors + climate + electronics + battery care), in steps of 1 to 10 Wh. It has to give the efficiency of the instrument cluster,
- * and the numbers of the cluster fit the items: on 18.6 km they came to 2.9 kWh, the total output of the car (no. 88) to 3.0, but the energy left fell by 3.6 (car log).
+ * The energy used is the sum of the items (motors + climate + electronics + battery care), in steps of 1 to 10 Wh, and what is lost on the way to the motors (Loss). It has to give the efficiency of the instrument cluster.
+ * The counters of the motors leave the loss out, but the cluster counts it: on two drives of 18 km the cluster came to 3.26 and 3.08 kWh and the items to 2.94 and 2.76 (car log). The energy left fell by more, 3.56 and 3.48.
  * If the motors cannot be read, the change in "energy left" is used, without that the total output, and then the battery %.
  *
  * The cluster does not send its efficiency while driving. No. 22 is the final one of the ignition before this one (Vehicle.last): a finished drive takes it over (Store.confirm).
@@ -39,6 +39,21 @@ public final class EnergyMeter {
             return ok = since >= 0 && ms - since >= SETTLE;
         }
     }
+
+    /**
+     * What is lost between the battery and the motors, as a part of the energy they drive with. The car does not send it on the way. It begins with what those two drives give, and follows the final numbers of the cluster from then on (Store.confirm).
+     */
+    public static final class Loss {
+        private static final double MEMORY = 15000;            // Wh. A drive with this much counts as much as everything before it
+        public double part = 0.07;
+        /** One more drive: driven = what the motors drove with, gap = how much more the cluster counted than the items (Wh) */
+        public void learn(double driven, double gap) {
+            if (!(driven > 0) || Double.isNaN(gap)) return;
+            double own = Math.max(-0.05, Math.min(0.2, gap / driven));             // one odd drive must not spoil it
+            part = Math.max(0, part + (own - part) * Math.min(0.5, driven / (driven + MEMORY)));
+        }
+    }
+    public Loss loss = new Loss();
 
     /** Counters (Wh). NaN if not read. Store saves and restores them as they are. */
     public double used = Double.NaN, total = Double.NaN, motor = Double.NaN, regen = Double.NaN, climate = Double.NaN, elec = Double.NaN, battery = Double.NaN;
@@ -99,7 +114,7 @@ public final class EnergyMeter {
     /** Works out used from the counters. Only after a feed */
     public void count() {
         double p = idling ? 0 : stood;
-        if (!Double.isNaN(motor)) { used = parts() - fed - p; by = "items"; }
+        if (!Double.isNaN(motor)) { used = parts() + lost() - fed - p; by = "items"; }
         else if (!Double.isNaN(remain0)) { used = remain0 - remain - p; by = "remain"; }
         else if (!Double.isNaN(total)) { used = total - p; by = "total"; }
         else if (!Double.isNaN(soc0) && !Double.isNaN(cap)) { used = (soc0 - soc) / 100 * cap - p; by = "soc"; }
@@ -107,6 +122,9 @@ public final class EnergyMeter {
 
     /** Sum of the items */
     double parts() { return zero(motor) + zero(climate) + zero(elec) + zero(battery); }
+    /** What the motors drove with, before regen is taken off (Wh). So it only grows, downhill too */
+    double driven() { return Math.max(0, zero(motor) + zero(regen)); }
+    private double lost() { return loss.part * driven(); }
     private static double zero(double v) { return Double.isNaN(v) ? 0 : v; }
 
     private static final int ONLY_UP = 3;                       // from this one on the values never fall (total output and motors go down with regen)
@@ -118,6 +136,7 @@ public final class EnergyMeter {
         before[i] = v;
         if (Double.isNaN(b)) return zero && Math.abs(v) <= EARLY ? v : 0;
         if (all || again && Math.abs(v) < Math.abs(b) * (i < ONLY_UP ? 0.5 : 1)) return v;
+        if (i == 0 && v == 0) { before[i] = b; return 0; }          // the total output goes to 0 with the ignition, while the others keep their values: nothing came back
         double d = v - b;
         if (i == 1 || i == 2) d = d > 32768 ? d - 65536 : d < -32768 ? d + 65536 : d;         // the 16 bits wrapped around (motors, 32 kWh)
         return d;
@@ -146,7 +165,8 @@ public final class EnergyMeter {
     }
 
     /** Totals by use (Wh). Compared with the stock energy tab */
-    public String report() { return "motor " + Math.round(motor) + " regen " + Math.round(regen) + " climate " + Math.round(climate) + " electronics " + Math.round(elec) + " battery care " + Math.round(battery) + " Wh"; }
+    public String report() { return "motor " + Math.round(motor) + " regen " + Math.round(regen) + " climate " + Math.round(climate) + " electronics " + Math.round(elec) + " battery care " + Math.round(battery) + " Wh, lost on the way " + Math.round(lost()) + " Wh (" + percent(loss.part) + ")"; }
+    static String percent(double part) { return Math.round(part * 1000) / 10.0 + "%"; }
 
     /** Power in use now, kW: drivetrain (negative when regen is larger), climate, electronics, battery care. raw = values read in the order of POWER. The drivetrain is NaN if the motors cannot be read. Same math as the power usage on the stock split screen. */
     public static double[] powers(int[] raw) {
