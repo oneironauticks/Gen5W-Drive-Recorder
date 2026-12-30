@@ -69,7 +69,7 @@ printf '#!/bin/bash\necho "logcat $*" >> '$R'/calls\n' > $B/logcat
 printf '#!/bin/bash\nset -- $(/bin/ls -l "$2"); echo "$1 $3 $4 $5 2026-01-01 01:00 x"\n' > $B/ls      # ls -l in the car shows no link count
 cat > $B/pm <<P
 #!/bin/bash
-D=$R/data/data/$ID; echo "pm \$1" >> $R/calls
+D=$R/data/data/$ID; echo "pm \$*" >> $R/calls
 case \$1 in
 	install) if [ -s $R/reject ]; then rm $R/reject; echo "Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]"; exit 0; fi
 		/bin/mkdir -p \$D/databases; [ -f \$D/databases/trips ] || echo new > \$D/databases/trips; echo "$ID 10057 1 \$D default 3003,1028" > $R/data/system/packages.list; echo Success ;;
@@ -91,8 +91,10 @@ OS=CVEV.KOR.S5W_M.V040.001.261103 run compat $R/p.zip; ok "호환 표시: SW 정
 OS=CVEV.KOR.0000.V041.001.270401 run compat $R/p.zip; ok "호환 표시: 같은 차의 다른 펌웨어는 일부만 맞음" 'grep -qx compat=partial $R/out'
 rc=0; OS=OTHER.EUR.0000.V040.001.261103 CAR=/system/onebin/other_eu run install $R/p.zip || rc=$?; ok "호환 표시: 다른 차에서는 묻기 전에 설치하지 않는다" '[ $rc = 20 ] && grep -q "not marked compatible" $R/out && [ ! -d $D ]'
 rc=0; OS=OTHER.EUR.0000.V040.001.261103 CAR=/system/onebin/other_eu run install --accept-risk $R/p.zip || rc=$?; ok "호환 표시: 그래도 설치하겠다고 하면 다른 차에도 들어간다" '[ $rc = 0 ] && [ -d $D ]'; run uninstall $ID
-run install $R/p.zip; rc=$?
+: > $R/calls; run install $R/p.zip; rc=$?
 ok "설치: 성공" '[ $rc = 0 ]'
+# the app gets the permission before anything else is done for it, and it asks for it: Android gives only what an app asks for
+ok "설치: 길안내를 읽을 권한을 지도보다 먼저 준다" 'n=$(grep -n "pm grant $ID android.permission.READ_LOGS" $R/calls | cut -d: -f1); [ -n "$n" ] && [ $n -gt $(grep -n "pm install" $R/calls | head -1 | cut -d: -f1) ] && [ $n -lt $(grep -n "chown" $R/calls | head -1 | cut -d: -f1) ] && [ $n -lt $(grep -n "am startservice" $R/calls | head -1 | cut -d: -f1) ] && grep -q "\"android.permission.READ_LOGS\"" $S/../app/src/main/AndroidManifest.xml'
 ok "설치: USB의 지도를 넣고 주인은 앱" 'cmp -s $M/kanto.map $USB/kanto.map && cmp -s $M/taiwan.map $USB/taiwan.map && grep -q "chown 10057:10057 $M/taiwan.map" $R/calls && [ ! -e $M/taiwan.map.usb ]'
 ok "설치: 로그 기록기가 등록되고 바로 돎" 'grep -q "$ID/log" $R/data/nemesis/services.db && { sleep 1; grep -q "logcat .*/logs/$ID/drive-log.txt -r1024 -n 4 -s Recorder:D" $R/calls; }'
 ok "설치: Manager 목록에 우리 아이콘" 'i=$(sed -n "s/^favicon=//p" $R/data/nemesis/apps/$ID/NEMESIS.data); [ -n "$i" ] && cmp -s "$R/data/nemesis/apps/$ID/$i" "$S/../app/src/main/res/drawable-hdpi/icon.png"'
@@ -101,6 +103,7 @@ ok "빠진 명령이나 문법 오류 없음" '! grep -qiE "not found|syntax|No 
 echo "주행 기록" > $T; fake $R/own.map; cp $R/own.map $M/kanto.map; : > $R/calls
 run install --update $R/p.zip; rc=$?
 ok "업데이트: 성공, 기록이 남음, pm uninstall을 부르지 않음" '[ $rc = 0 ] && grep -q "주행 기록" $T && ! grep -q "pm uninstall" $R/calls'
+ok "업데이트: 권한을 다시 준다(1.0.5에서 올라온 차)" 'grep -q "pm grant $ID android.permission.READ_LOGS" $R/calls'
 ok "업데이트: 차에 있는 지도는 USB의 것으로 바꾸지 않는다" 'cmp -s $M/kanto.map $R/own.map && grep -q "kanto.map: already in the car" $L'
 echo x > $R/reject; : > $R/calls; rc=0; run install --update $R/p.zip || rc=$?
 ok "다른 키로 만든 업데이트: 거절되고 옛 버전, 기록, NEMESIS 목록, 로그 기록기가 그대로" '[ $rc != 0 ] && [ ! -e $R/reject ] && grep -q INCONSISTENT $R/out && grep -q "주행 기록" $T && ! grep -q "pm uninstall" $R/calls && grep -q "^$ID|" $R/data/nemesis/packages.db && grep -q "$ID/log" $R/data/nemesis/services.db && [ -s $R/data/nemesis/apps/$ID/app/drive.apk ]'

@@ -45,6 +45,7 @@ These rules apply to `native/nemesis/pkg/NEMESIS.data`:
 ## Install scripts
 - Start with `#!/system/bin/sh` and use only commands from the car's toolbox.
 - Don't change `/system`, and don't use `remount`.
+- `post.sh` first gives the app the `READ_LOGS` permission with `pm grant`. The [guidance on the map](Guidance) needs it. Android grants only what `AndroidManifest.xml` asks for. Keep that line at the top: copying maps takes minutes, and an app opened in the meantime would run without the permission until it is started again.
 - `preun.sh` runs both when the package is updated and when it is removed. Let it uninstall the app only if you are sure the package is being removed. It reads the installer's command line to tell: `uninstall` or `wipe` means removal, `--update` or `usb-install` means an update, and with anything else the app stays.
 - If the app can't be uninstalled, `preun.sh` ends with an error. NEMESIS then keeps the package in its list, and you can remove it again.
 - Maps are kept in `/oem_data/<app ID>` and in the app folder on `/data`. A new map goes to the one chosen in the app, or else to the one with more room left. The app keeps the choice as `into` in `shared_prefs/map.xml`, and `post.sh` reads it there. `post.sh` and `MapFiles.java` both decide this, so if you change the folder, the space left free or the name of the setting, change it in both. Android doesn't delete `/oem_data/<app ID>` with the app, so `preun.sh` does.

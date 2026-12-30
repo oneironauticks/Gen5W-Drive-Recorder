@@ -1,8 +1,9 @@
 **[Gen5W Drive Recorder](Home)**
 - [README](../#readme)
 
-**Recording**
+**Driving**
 - [Recording and efficiency](Recording-and-efficiency)
+- [Guidance](Guidance)
 
 **Maps**
 - [Maps](Maps)
@@ -19,8 +20,9 @@
 **[한국어](홈)**
 - [README](../blob/HEAD/README.ko.md)
 
-**기록**
+**주행**
 - [기록과 전비](기록과-전비)
+- [길안내](길안내)
 
 **지도**
 - [지도](지도)

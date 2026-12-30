@@ -1,11 +1,13 @@
 package com.oneironauticks.driverecorder;
 
+import android.Manifest;
 import android.app.Application;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.location.GpsStatus;
 import android.location.Location;
 import android.location.LocationListener;
@@ -37,7 +39,8 @@ import java.util.List;
  * That is with "Include idling" on (idling), as it is until a person turns it off: however long the car stands in P, the drive goes on, and all the energy counts.
  * With it off, what was used in P does not count, and a drive ends after 10 minutes in P. If the car is turned on again within 10 minutes, the recording continues.
  * When GPS is lost (tunnel), the route continues with the position worked out by the car or with the cluster speed; when GPS is back it is corrected and learned from (Tunnel).
- * Coordinates are never logged.
+ * What the instrument cluster is told about the route goes on to the screen, recording or not (ClusterLog).
+ * Coordinates and road names are never logged.
  */
 public final class Recorder implements LocationListener {
     public interface Listener { void onDrive(String type, String json); }
@@ -99,7 +102,9 @@ public final class Recorder implements LocationListener {
     private TripMeter.Fix stored;             // place of the last point kept
     private double storedAt;                 // and its time (seconds). While standing, the place stays and only the time goes on
     private final Odometer odometer = new Odometer();
-    private int odo, kept;                   // odometer last read / odometer at the last switch-off (in steps of 100 m, 0 if unknown)
+    private volatile int odo;                // odometer last read (in steps of 100 m, 0 if unknown)
+    private int kept;                        // and at the last switch-off
+    private String guide = Cluster.OFF;      // the guidance on the cluster now (Turn)
     private boolean lit; private int dark;   // the ignition was on during this drive / how many times in a row it was off since
     private double home = Double.NaN;        // distance of this drive when the ignition was last turned on (m). NaN = no need to compare with the odometer at ignition
     private double compared;                 // distance at which the numbers so far are written next
@@ -171,7 +176,7 @@ public final class Recorder implements LocationListener {
             try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 200, 0, Recorder.this, rec.getLooper()); }
             catch (RuntimeException e) { Log.w(TAG, "no GPS provider", e); }
             altitudes(lm);
-            navigation();
+            navigation(); guidance();
             loss.part = Double.parseDouble(prefs.getString("share", String.valueOf(loss.part)));
             if (!"3".equals(prefs.getString("mended", ""))) try { store.mend(Double.parseDouble(prefs.getString("loss", "0.07"))); prefs.edit().putString("mended", "3").apply(); } catch (RuntimeException e) { Log.w(TAG, "old records not mended", e); }
             owed = prefs.getString("owed", ""); if (owed.isEmpty()) owed = null;
@@ -187,6 +192,17 @@ public final class Recorder implements LocationListener {
         app.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) { height.nav(i.getDoubleExtra(NAVI_ALT, 0), SystemClock.elapsedRealtime() / 1000.0); }
         }, new IntentFilter(NAVI), null, rec);
+    }
+
+    /** Follows the guidance on the cluster. Without the permission there is no box on the map, and everything else goes on */
+    private void guidance() {
+        if (app.checkCallingOrSelfPermission(Manifest.permission.READ_LOGS) != PackageManager.PERMISSION_GRANTED) { note("signals", "guide: not allowed to read the log of the car"); return; }
+        new ClusterLog() {
+            @Override boolean shown() { return listener != null; }
+            @Override int odometer() { return odo; }
+            @Override void told(final String json) { rec.post(new Runnable() { @Override public void run() { guide = json; send("guide", json); } }); }
+            @Override void note(final String line) { rec.post(new Runnable() { @Override public void run() { Recorder.this.note("signals", line); } }); }
+        }.start();
     }
 
     /** Once, from 1 minute of satellite positions: writes how far the GPS and navigation altitudes are from the height above sea level in the satellite sentences (GGA), and which geoid height the device uses. This tells in the car why the altitude is off. In a garage the sentences come without satellites and with an altitude of 0: they do not count. */
@@ -760,7 +776,7 @@ public final class Recorder implements LocationListener {
     }
     private void resendNow() {
         sent = sentKw = null;
-            shownKmh = -1; units();
+            shownKmh = -1; units(); send("guide", guide);
             if (meter != null) summary(); else send("trip", "{\"on\":false}");
             if (lastFix != null && wall() - fixAt < 5000) position(lastFix, meter != null ? meter : idle); else lost();
     }

@@ -3,6 +3,7 @@ package com.oneironauticks.driverecorder;
 import android.graphics.Canvas;
 
 import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * The guidance box on the map of this drive: arrow, distance and road. Below them the lanes, the turn after this one and the arrival, each only if it came.
@@ -44,8 +45,8 @@ final class Guide extends Hud {
     private void foot(Canvas c, Turn t, float y) {
         String time = Words.arrival(t), way = t.rest.isEmpty() ? "" : t.rest + " " + t.restUnit, first = way.isEmpty() ? time : way, last = way.isEmpty() ? "" : time;
         if (next()) {
-            boolean named = t.then.far.isEmpty(); first = named ? t.then.arrow.say() : t.then.far + " " + t.then.unit; last = time.isEmpty() ? way : time;
-            String whole = Words.say("이어서 ", "Then ") + first; if (!named && room(whole, last)) first = whole;
+            first = t.then.far.isEmpty() ? t.then.arrow.say() : t.then.far + " " + t.then.unit; last = time.isEmpty() ? way : time;
+            String whole = Words.say("이어서 ", "Then ") + (first.startsWith("U-") ? first : first.substring(0, 1).toLowerCase(Locale.US) + first.substring(1)); if (room(whole, last)) first = whole;
         }
         if (!room(first, last)) last = "";
         fitted(c, first, 66, y, w - 28 - 66, 22, s.title); s.text(c, last, w - 28 - s.width(last, 22, Skin.PLAIN), y, 22, Skin.PLAIN, s.line1);
