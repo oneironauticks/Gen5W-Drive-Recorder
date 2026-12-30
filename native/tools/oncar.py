@@ -63,7 +63,11 @@ for a in apps:
         if (c in mine or c in car) and not ok(c, m): missing.add(c + '->' + m)
 where = {}
 if missing:
-    zipdir = sys.argv[1]; dump = subprocess.run([sorted(glob.glob(os.path.expanduser(os.environ.get('ANDROID_HOME', '~/android-sdk')) + '/build-tools/*/dexdump*'))[-1], '-d', zipdir], capture_output=True, text=True, errors='replace').stdout
+    tools = glob.glob(os.path.expanduser(os.environ.get('ANDROID_HOME', '~/android-sdk')) + '/build-tools/*/dexdump*')
+    if not tools: sys.exit('dexdump가 없다. 안드로이드 SDK의 build-tools에 들어 있다')
+    newest = max(tools, key=lambda p: [int(n) for n in re.findall(r'\d+', os.path.basename(os.path.dirname(p)))])
+    run = subprocess.run([newest, '-d', sys.argv[1]], capture_output=True, text=True, errors='replace'); dump = run.stdout
+    if run.returncode or not dump: sys.exit('dexdump가 APK를 읽지 못해 대조하지 못했다: ' + run.stderr.strip()[-300:])      # without it, nothing would look missing
     here = ''
     for l in dump.splitlines():
         m = re.search(r"Class descriptor\s+: '(.*)'", l)

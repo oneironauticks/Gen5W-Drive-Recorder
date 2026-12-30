@@ -19,22 +19,27 @@ abstract class RoadMap implements Road.Source {
     private static final Set<String> CARS = new HashSet<>(Arrays.asList("motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link",
             "tertiary", "tertiary_link", "unclassified", "residential"));
 
-    /** The map file that contains this place. null if there is none. */
-    abstract File at(double lat, double lon);
+    /** The map files that contain this place or begin close to it. */
+    abstract List<File> at(double lat, double lon);
 
     @Override public List<Road.Line> read(double lat, double lon, List<int[]> tiles) {
         List<Road.Line> all = new ArrayList<>();
-        File file = at(lat, lon);
-        if (file == null) return all;
-        MapFile map = null;
-        try {
-            map = new MapFile(file);
-            for (int[] t : tiles) {
-                MapReadResult r = map.readMapData(new Tile(t[0], t[1], (byte) Road.ZOOM, 256));
-                if (r != null) for (Way w : r.ways) add(w, all);
-            }
-        } catch (RuntimeException e) { all.clear(); }       // broken map: same as none
-        finally { if (map != null) map.close(); }
+        Set<Long> have = new HashSet<>();                      // the maps of two countries overlap a little at the border: each road only once
+        for (File file : at(lat, lon)) {
+            MapFile map = null; List<Road.Line> mine = new ArrayList<>();
+            try {
+                map = new MapFile(file);
+                for (int[] t : tiles) {
+                    Tile tile = new Tile(t[0], t[1], (byte) Road.ZOOM, 256);
+                    MapReadResult r = map.supportsTile(tile) ? map.readMapData(tile) : null;
+                    if (r != null) for (Way w : r.ways) add(w, mine);
+                }
+            } catch (RuntimeException e) { mine.clear(); }  // broken map: same as none
+            finally { if (map != null) map.close(); }
+            Set<Long> seen = new HashSet<>();
+            for (Road.Line l : mine) { long k = 31L * Arrays.hashCode(l.lat) + Arrays.hashCode(l.lon); seen.add(k); if (!have.contains(k)) all.add(l); }
+            have.addAll(seen);
+        }
         return all;
     }
 

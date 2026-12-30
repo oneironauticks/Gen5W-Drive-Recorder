@@ -40,6 +40,7 @@ public final class Road {
     private double upTo;
     private List<Route> routes = new ArrayList<>();
     private Route best;
+    private boolean found;                             // best leads to the exit that was seen: it is not chosen again
     private final List<double[]> turns = new ArrayList<>();       // { distance since entry, direction of the car then }
 
     public Road(Source source) { this.source = source; }
@@ -248,7 +249,7 @@ public final class Road {
 
     /** { latitude, longitude, direction } after driving along m since entry. */
     public double[] at(double along) {
-        if (best.length() - along < 600) {               // not much road left ahead: read more of the map
+        if (!found && best.length() - along < 600) {     // not much road left ahead: read more of the map
             double[] e = point(best.x, best.y, best.s, best.length());
             if (load(lat0 + e[1] / 111195, lon0 + e[0] / 111195 / cos) || best.length() > upTo - 1) { build(along + 3000); choose(); }
         }
@@ -271,8 +272,9 @@ public final class Road {
             double c = h.off + r.off + 2 * misfit(r, 0) + Math.abs(h.s - along) * 0.05;
             if (Double.isNaN(length) || c < least) { least = c; length = h.s; miss = h.off; best = r; }
         }
+        found = !Double.isNaN(length);
         return length;
     }
 
-    public void leave() { starts.clear(); routes.clear(); turns.clear(); best = null; }
+    public void leave() { starts.clear(); routes.clear(); turns.clear(); best = null; found = false; }
 }

@@ -22,6 +22,7 @@ import org.oscim.theme.ThemeLoader;
 import org.oscim.theme.styles.ExtrusionStyle;
 import org.oscim.theme.styles.RenderStyle;
 import org.oscim.tiling.source.mapfile.MapFileTileSource;
+import org.oscim.tiling.source.mapfile.MultiMapFileTileSource;
 import org.oscim.utils.Parameters;
 
 import java.io.ByteArrayInputStream;
@@ -46,8 +47,8 @@ final class Ground {
     private static final int FAR = 6;                          // a past route may cross a whole country
     private static final float TILT = 52;
     private static final long BACK_MS = 10000;
-    /** drawn = the map has appeared for the first time */
-    interface Eye { void changed(); void drawn(); }
+    /** drawn = the map has appeared for the first time, opened = other map files are open now and the old ones are closed */
+    interface Eye { void changed(); void drawn(); void opened(); }
 
     private final Map map;
     private final Eye eye;
@@ -59,7 +60,7 @@ final class Ground {
     private Bitmap[] faces = new Bitmap[3];                    // pictures of my position: arrow, spot, last position (gray)
     private boolean old;                                       // showing the last known place
     private final MapPosition view = new MapPosition();
-    private File file; private long made; private boolean dressed;       // the theme is on. No map is loaded before that
+    private List<File> files = new ArrayList<>(); private String made = ""; private boolean dressed;       // the theme is on. No map is loaded before that
     private int mode = DEEP, zoom = 17;
     private boolean free, whole;
     private boolean known, still = true;                      // the position is known / the direction is unknown
@@ -76,7 +77,7 @@ final class Ground {
             if (n > bands.length) { int room = n * 3 / 2 + 256; xy = java.util.Arrays.copyOf(xy, 2 * room); bands = java.util.Arrays.copyOf(bands, room); }
             for (int i = count; i < n; i++) {
                 double s = Math.sin(Math.toRadians(lat[i] / 1e6)), px = lon[i] / 360e6 + 0.5, py = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
-                xy[2 * i] = px; xy[2 * i + 1] = py; bands[i] = Math.max(0, Math.min(4, (int) (kmh[i] / 30)));
+                xy[2 * i] = px; xy[2 * i + 1] = py; bands[i] = Units.now.band(kmh[i]);
                 west = Math.min(west, px); east = Math.max(east, px); north = Math.min(north, py); south = Math.max(south, py);
             }
             count = n;
@@ -113,10 +114,10 @@ final class Ground {
     }
     /** Three threads load map tiles: one of the four cores stays free. Normal priority until the first screen is complete, after that only spare CPU */
     private static final class Tiles extends VectorTileLayer {
-        private volatile boolean calm;
+        private volatile boolean calm, several;
         Tiles(Map m) { super(m, 100); }
         @Override protected int getNumLoaders() { return 3; }
-        @Override protected TileLoader createLoader() { return new Land(this) { @Override protected int getThreadPriority() { return calm ? 3 : Thread.NORM_PRIORITY; } }; }
+        @Override protected TileLoader createLoader() { return new Land(this) { @Override protected int getThreadPriority() { return calm ? 3 : Thread.NORM_PRIORITY; } @Override boolean several() { return several; } }; }
         void calm() { if (calm) return; calm = true; for (TileLoader t : mTileLoader) t.setPriority(3); }
         private final List<Runnable> turns = new ArrayList<>();
         /** Calls then when all loader threads have stopped. Left to VTM, the screen thread would stand and wait for them */
@@ -142,20 +143,22 @@ final class Ground {
     void look(final IRenderTheme theme, final boolean night, final int[] speeds) {
         boolean first = !dressed; dressed = true;
         tiles.rest(new Runnable() { @Override public void run() { map.setTheme(theme); trail.colors(night ? 0xff0f1217 : 0xffffffff, speeds); map.updateMap(true); } });
-        if (first && file != null) read();
+        if (first && !files.isEmpty()) read();
     }
 
-    /** The map file for this place and when it was made. null draws only the route. A newly downloaded map has the same name, so the date tells when to open it again */
-    void open(File f, long made) {
-        if (f == null ? file == null : f.equals(file) && made == this.made) return;
-        file = f; this.made = made;
-        if (f != null && dressed) read();
+    /** All maps in the car, shown together. Without any, only the route is drawn. A newly downloaded map has the same name, so made (names and dates) tells when to open them again */
+    void open(List<File> all, String made) {
+        if (made.equals(this.made)) return;
+        files = all; this.made = made;
+        if (dressed) read();
     }
+    /** The old files are closed here. Until then a deleted map still takes up its space */
     private void read() {
-        final MapFileTileSource s = new MapFileTileSource(2, FINE);
-        if (s.setMapFile(file.getPath())) tiles.rest(new Runnable() { @Override public void run() { tiles.setTileSource(s); map.clearMap(); map.updateMap(true); } });
+        final MultiMapFileTileSource all = new MultiMapFileTileSource(2, FINE); int n = 0;
+        for (File f : files) { MapFileTileSource s = new MapFileTileSource(2, FINE); if (s.setMapFile(f.getPath()) && s.open().isSuccess()) { s.close(); all.add(s); n++; } }      // tried one by one: with a single broken map among them, VTM would open none
+        final boolean several = n > 1;
+        tiles.rest(new Runnable() { @Override public void run() { tiles.several = several; tiles.setTileSource(all); map.clearMap(); map.updateMap(true); eye.opened(); } });
     }
-    boolean hasMap() { return file != null; }
 
     /** l, r = width covered on either side, t = extra height covered at the top (the one-line summary of the narrow history). A whole route is fitted into the part not covered */
     void size(int w, int h, float l, float r, float t) { width = w; height = h; left = l; right = r; top = t; map.viewport().setViewSize(w, h); hurry(); run(); }
@@ -263,8 +266,7 @@ final class Ground {
     /** The scale bar: { distance (m), length (px) } */
     double[] ruler() {
         double metre = Tile.SIZE * Math.pow(2, z) * Math.cosh(Math.PI * (1 - 2 * map.getMapPosition().y)) / 40075017;
-        for (int n : new int[] { 200000, 100000, 50000, 20000, 10000, 5000, 3000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5 }) if (n * metre <= 155) return new double[] { n, n * metre };
-        return new double[] { 5, 5 * metre };
+        double n = Units.now.ruler(metre, 155); return new double[] { n, n * metre };
     }
 
     // ---- moving ----

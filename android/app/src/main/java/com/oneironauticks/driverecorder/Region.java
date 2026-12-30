@@ -6,7 +6,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -14,6 +16,7 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** One map per country (large countries: per state or region). Kept in assets/map/regions.json and borders.bin. */
@@ -43,7 +46,9 @@ final class Region {
         return in;
     }
     /** Whether it is inside the rectangle covered by the map file. */
-    boolean box(double lat, double lon) { return lat * 1e6 >= s && lat * 1e6 <= n && lon * 1e6 >= w && lon * 1e6 <= e; }
+    boolean box(double lat, double lon) { return box(lat, lon, 0); }
+    /** The same, or at most this far outside (degrees). */
+    boolean box(double lat, double lon, double more) { return (lat + more) * 1e6 >= s && (lat - more) * 1e6 <= n && (lon + more) * 1e6 >= w && (lon - more) * 1e6 <= e; }
 
     private static List<Region> all;
     static synchronized List<Region> all(Context c) {
@@ -63,13 +68,46 @@ final class Region {
     }
     private static byte[] read(InputStream in) throws IOException { byte[] b = new byte[in.available()]; new DataInputStream(in).readFully(b); return b; }
     static Region byId(Context c, String id) { for (Region r : all(c)) if (r.id.equals(id)) return r; return null; }
-    static List<Region> at(Context c, double lat, double lon) { List<Region> l = new ArrayList<>(); for (Region r : all(c)) if (r.has(lat, lon)) l.add(r); return l; }
+    /** The maps that contain this place. Where maps leave a gap (San Marino, a few strips of coast), the nearest one, if its border is less than GAP away. */
+    static List<Region> at(Context c, double lat, double lon) {
+        List<Region> l = new ArrayList<>();
+        for (Region r : all(c)) if (r.has(lat, lon)) l.add(r);
+        if (!l.isEmpty()) return l;
+        Region near = null;
+        double best = GAP;
+        for (Region r : all(c)) { double d = r.away(lat, lon); if (d < best) { best = d; near = r; } }
+        if (near != null) l.add(near);
+        return l;
+    }
+    private static final double GAP = .2;                     // degrees of latitude, about 22 km
+    /** One degree of longitude, measured in degrees of latitude. */
+    private static double thin(double lat) { return Math.max(.05, Math.cos(Math.toRadians(lat))); }
+    /** How far the border is from a place outside, in degrees of latitude. Infinite if it is farther than GAP. */
+    private double away(double lat, double lon) {
+        double thin = thin(lat), best = Double.POSITIVE_INFINITY;
+        if (!box(lat, lon, GAP / thin)) return best;
+        for (int[] r : rings) for (int i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+            double y = r[j] - lat * 1e6, x = (r[j + 1] - lon * 1e6) * thin, dy = r[i] - r[j], dx = (r[i + 1] - r[j + 1]) * thin, len = dy * dy + dx * dx;
+            double t = len == 0 ? 0 : Math.max(0, Math.min(1, -(y * dy + x * dx) / len));             // the closest point on this side of the border
+            best = Math.min(best, Math.hypot(y + t * dy, x + t * dx));
+        }
+        return best / 1e6;
+    }
+    /** For sorting by distance: how far the rectangle of the map is, and among those equally far, its middle. */
+    double far(double lat, double lon) {
+        double y = lat * 1e6, x = lon * 1e6, thin = thin(lat);
+        return Math.hypot(Math.max(0, Math.max(s - y, y - n)), Math.max(0, Math.max(w - x, x - e)) * thin) + Math.hypot(lat() - y, (lon() - x) * thin) / 1000;
+    }
 
-    /** When several maps fit this place (they overlap a little at borders): the one a person chose, then one that is here, then the first on the list. null if there is none. */
-    static Region choose(List<Region> here, String chosen, java.util.Collection<String> owned) {
-        for (Region r : here) if (r.id.equals(chosen)) return r;
-        for (Region r : here) if (owned.contains(r.id)) return r;
-        return here.isEmpty() ? null : here.get(0);
+    /** When several maps fit this place (they overlap a little at borders): the one a person chose, then one that is here, then the one we were in until now. null if there is none. */
+    static Region choose(List<Region> here, String chosen, String last, java.util.Collection<String> owned) {
+        Region best = null;
+        int most = -1;
+        for (Region r : here) {
+            int n = (r.id.equals(chosen) ? 4 : 0) + (owned.contains(r.id) ? 2 : 0) + (r.id.equals(last) ? 1 : 0);
+            if (n > most) { most = n; best = r; }
+        }
+        return best;
     }
 
     /** Header of the map file: date made (ms) and file size. null if it is not a map. */
@@ -81,6 +119,15 @@ final class Region {
         d.readInt(); d.readInt();
         long size = d.readLong(), date = d.readLong();
         return new long[] { date, size };
+    }
+    /** Is this file a map that was cut off, by a power cut for example? false if it cannot be read just now, or is something else. */
+    static boolean broken(File f) {
+        try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
+            byte[] all = new byte[60]; in.readFully(all);
+            if (Arrays.equals(Arrays.copyOf(all, 20), new byte[20])) return true;           // empty: only the length was written
+            long[] h = header(new ByteArrayInputStream(all));
+            return h != null && h[1] != f.length();
+        } catch (EOFException x) { return true; } catch (IOException x) { return false; }
     }
     static long[] header(File f) {
         if (f.length() < 60) return null;

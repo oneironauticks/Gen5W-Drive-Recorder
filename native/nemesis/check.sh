@@ -2,7 +2,7 @@
 # Installs, updates and removes the package on a Mac with the real NEMESIS 1.18.0 installer source (only paths are changed to a temporary folder, and pm, am and so on are imitated). Run it after ../drive.py build. If the build included a map, it is tested with the real map too.
 set -e
 S="$(cd "$(dirname "$0")" && pwd)"; U="$S/../dist/drive-recorder"; ID=$(grep '^id=' "$S/pkg/NEMESIS.data" | cut -d= -f2)
-N=("$S"/../../../../../*/hmg_nemesis-main-1.18.0/"NEMESIS Source/native"); N=${NEMESIS_SRC:-${N[0]}}; grep -q 'NEMESIS_VERSION "1\.\(1[89]\|[2-9][0-9]\)\.' "$N/nemesis.h" || { echo "NEMESIS 1.18.0 이상의 소스가 아니다: $N"; exit 1; }
+N=${NEMESIS_SRC:?"set it to the NEMESIS Source/native folder of the 1.18.0 source"}; grep -q 'NEMESIS_VERSION "1\.\(1[89]\|[2-9][0-9]\)\.' "$N/nemesis.h" || { echo "NEMESIS 1.18.0 이상의 소스가 아니다: $N"; exit 1; }
 R="$(mktemp -d)"; trap 'rm -rf "${R:?}"' EXIT; B=$R/system/bin
 mkdir -p $R/src/sys $B $R/data/data $R/data/system $R/data/local/tmp $R/storage/usb0 $R/proc
 # ---- installer: paths below $R ----
@@ -73,11 +73,12 @@ D=$R/data/data/$ID; echo "pm \$1" >> $R/calls
 case \$1 in
 	install) if [ -s $R/reject ]; then rm $R/reject; echo "Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES]"; exit 0; fi
 		/bin/mkdir -p \$D/databases; [ -f \$D/databases/trips ] || echo new > \$D/databases/trips; echo "$ID 10057 1 \$D default 3003,1028" > $R/data/system/packages.list; echo Success ;;
-	uninstall) /bin/rm -rf "\${D:?}"; : > $R/data/system/packages.list; echo Success ;;
+	uninstall) if [ -s $R/stuck ]; then rm $R/stuck; echo "Failure"; exit 0; fi; /bin/rm -rf "\${D:?}"; : > $R/data/system/packages.list; echo Success ;;
 	path) [ -d \$D ] && echo "package:/data/app/x.apk" ;;
 esac
 P
-chmod +x $B/{ls,md5,df,chown,am,pm,logcat}
+printf '#!/bin/bash\necho sync >> '$R'/calls\n' > $B/sync
+chmod +x $B/{ls,md5,df,chown,am,pm,logcat,sync}
 # a zip with the paths in the package scripts changed too
 mkdir $R/pkg; (cd $R/pkg; unzip -q "$U/$ID.zip"; for f in scripts/*.sh bin/*.sh svc/*.sh; do sed -i '' "s#:/system/bin:#:$B:#; s#/system/bin/am#$B/am#g; s#/system/bin/pm#$B/pm#g; s#/data/#$R/data/#g; s#/storage/#$R/storage/#g; s# /data)# $R/data)#; s#/oem_data#$R/oem_data#g; s#/proc/\$PPID/cmdline#$R/proc/parent#" $f; done; zip -q -0 -r -X -D $R/p.zip .)
 fake() { { printf 'mapsforge binary OSM\0\0\1'; /usr/bin/head -c 3000000 /dev/urandom; } > "$1"; }
@@ -109,14 +110,27 @@ run uninstall $ID; rc=$?; ok "제거: 앱과 기록이 지워짐" '[ $rc = 0 ] &
 ok "제거: 로그 기록기와 로그도 빠짐(1.17.4부터)" '! grep -q "$ID/log" $R/data/nemesis/services.db && [ ! -e ${L%/*} ]'
 mv $USB/*.map $R/; run install $R/p.zip; rc=$?; ok "USB에 지도가 없어도 설치" '[ $rc = 0 ] && grep -q "no map: put" $L'
 mv $R/taiwan.map $USB/; echo 3G > $R/free; run install --update $R/p.zip; ok "나중에 지도만 USB에 담아 와도 넣는다" 'cmp -s $M/taiwan.map $USB/taiwan.map'
-# ---- a car with /oem_data: maps go there first. Everything above ran without it, as in a car where it cannot be used ----
-G=$R/oem_data/$ID; mkdir -p $R/oem_data; echo 3.0G > $R/free-big; echo 379.4M > $R/free; mv $R/kanto.map $USB/
-run install --update $R/p.zip; ok "큰 저장소: 새 지도는 그리로, 앱 폴더에 있던 지도는 그대로" 'cmp -s $G/kanto.map $USB/kanto.map && [ ! -e $M/kanto.map ] && [ -s $M/taiwan.map ] && [ ! -e $G/taiwan.map ] && grep -q "taiwan.map: already in the car" $L && grep -q "chown 10057:10057 $G/kanto.map" $R/calls && grep -q "chown 10057:10057 $G\$" $R/calls'
-run install --update $R/p.zip; ok "큰 저장소: 거기 있는 지도도 다시 넣지 않는다" 'grep -q "kanto.map: already in the car" $L && [ ! -e $M/kanto.map ]'
-rm $M/taiwan.map; echo 501.9M > $R/free-big; run install --update $R/p.zip; ok "큰 저장소에 500 MB가 안 남으면 앱 폴더에" 'cmp -s $M/taiwan.map $USB/taiwan.map && [ ! -e $G/taiwan.map ]'
-rm $M/taiwan.map; echo 80M > $R/free; run install --update $R/p.zip; ok "둘 다 모자라면 건너뛴다" '[ ! -e $M/taiwan.map ] && [ ! -e $G/taiwan.map ] && [ ! -e $G/taiwan.map.usb ] && grep -q "taiwan.map: not enough space" $L'
-: > $R/calls; run uninstall $ID; rc=$?; ok "제거: 큰 저장소의 지도도 지워지고 다른 것은 그대로" '[ $rc = 0 ] && [ ! -e $G ] && [ -d $R/oem_data ]'
-mkdir $R/other; echo keep > $R/other/x; ln -s $R/other $G; echo 3.0G > $R/free-big; echo 379.4M > $R/free; : > $R/calls; run install $R/p.zip; ok "같은 이름의 링크가 있으면 따라가지 않고 앱 폴더에" 'cmp -s $M/kanto.map $USB/kanto.map && [ "$(ls $R/other)" = x ] && ! grep -q oem_data $R/calls'
+# ---- a car with /oem_data: a map goes where more room is left. Everything above ran without it, as in a car where it cannot be used ----
+G=$R/oem_data/$ID; mkdir -p $R/oem_data; echo 530.0M > $R/free-big; echo 379.4M > $R/free; mv $R/kanto.map $USB/
+run install --update $R/p.zip; ok "저장공간 두 곳: 새 지도는 /oem_data에 자리가 더 많으면 그리로, 앱 폴더에 있던 지도는 그대로" 'cmp -s $G/kanto.map $USB/kanto.map && [ ! -e $M/kanto.map ] && [ -s $M/taiwan.map ] && [ ! -e $G/taiwan.map ] && grep -q "taiwan.map: already in the car" $L && grep -q "chown 10057:10057 $G/kanto.map" $R/calls && grep -q "chown 10057:10057 $G\$" $R/calls'
+run install --update $R/p.zip; ok "저장공간 두 곳: /oem_data에 있는 지도도 다시 넣지 않는다" 'grep -q "kanto.map: already in the car" $L && [ ! -e $M/kanto.map ]'
+rm $M/taiwan.map; echo 470.9M > $R/free-big; run install --update $R/p.zip; ok "저장공간 두 곳: 남겨 둘 200 MB와 100 MB를 빼고 /data에 자리가 더 많으면 앱 폴더에" 'cmp -s $M/taiwan.map $USB/taiwan.map && [ ! -e $G/taiwan.map ]'
+rm $M/taiwan.map; echo 80M > $R/free; echo 201.9M > $R/free-big; run install --update $R/p.zip; ok "둘 다 모자라면 건너뛴다" '[ ! -e $M/taiwan.map ] && [ ! -e $G/taiwan.map ] && [ ! -e $G/taiwan.map.usb ] && grep -q "taiwan.map: not enough space" $L'
+# ---- the storage chosen in the app ----
+want() { mkdir -p $D/shared_prefs; printf '<map>\n    <string name="region">kanto</string>\n    <string name="into">%s</string>\n</map>\n' "$1" > $D/shared_prefs/map.xml; }
+echo 379.4M > $R/free; echo 900.0M > $R/free-big; rm $G/kanto.map; want /data; run install --update $R/p.zip; ok "앱에서 /data를 고르면 /oem_data에 자리가 더 많아도 앱 폴더에" 'cmp -s $M/kanto.map $USB/kanto.map && [ ! -e $G/kanto.map ]'
+rm $M/kanto.map; want $R/oem_data; echo 900.0M > $R/free; run install --update $R/p.zip; ok "앱에서 /oem_data를 고르면 /data에 자리가 더 많아도 /oem_data에" 'cmp -s $G/kanto.map $USB/kanto.map && [ ! -e $M/kanto.map ]'
+rm $G/kanto.map; echo 201.9M > $R/free-big; run install --update $R/p.zip; ok "고른 곳에 자리가 없으면 다른 쪽에 넣지 않고 건너뛴다" 'grep -q "kanto.map: not enough space" $L && [ ! -e $M/kanto.map ] && [ ! -e $G/kanto.map ]'
+want ""; run install --update $R/p.zip; ok "자동으로 되돌리면 자리가 더 많은 쪽에" 'cmp -s $M/kanto.map $USB/kanto.map && [ ! -e $G/kanto.map ]'
+mv $M/kanto.map $G/; echo 530.0M > $R/free-big; echo 379.4M > $R/free
+: > $R/calls; run uninstall $ID; rc=$?; ok "제거: /oem_data의 지도도 지워지고 다른 것은 그대로" '[ $rc = 0 ] && [ ! -e $G ] && [ -d $R/oem_data ]'
+# ---- a removal that does not go smoothly ----
+echo 530.0M > $R/free-big; echo 379.4M > $R/free; run install $R/p.zip; mkdir -p $R/data/local/tmp/nemesis/stage/$ID; run uninstall $ID; rc=$?; ok "제거: 끊긴 업데이트의 폴더가 남아 있어도 앱까지 지운다" '[ $rc = 0 ] && [ ! -d $D ] && [ ! -e $G ]'; rm -rf "$R/data/local/tmp/nemesis/stage/${ID:?}"
+run install $R/p.zip; echo x > $R/stuck; rc=0; run uninstall $ID || rc=$?; ok "제거: 앱을 지우지 못하면 실패로 알리고 목록, 앱, 지도가 남는다" '[ $rc != 0 ] && [ ! -e $R/stuck ] && [ -d $D ] && [ -s $G/kanto.map ] && [ -d $R/data/nemesis/apps/$ID ] && grep -q "the app could not be removed" $R/out'
+run uninstall $ID; rc=$?; ok "제거: 다시 하면 지워진다" '[ $rc = 0 ] && [ ! -d $D ] && [ ! -e $G ]'
+# ---- what an app that was removed in another way left in /oem_data ----
+mkdir $G; echo x > $G/taiwan.part; : > $R/calls; run install $R/p.zip; ok "/oem_data에 남은 받다 만 지도도 새 앱의 것으로" 'grep -q "chown 10057:10057 $G/taiwan.part" $R/calls'; ok "지도의 내용을 저장장치에 다 쓴 뒤에 이름을 붙인다" 'grep -qx sync $R/calls && grep -q "chown 10057:10057 $G/kanto.map.usb" $R/calls'; run uninstall $ID
+mkdir $R/other; echo keep > $R/other/x; ln -s $R/other $G; echo 530.0M > $R/free-big; echo 379.4M > $R/free; : > $R/calls; run install $R/p.zip; ok "같은 이름의 링크가 있으면 따라가지 않고 앱 폴더에" 'cmp -s $M/kanto.map $USB/kanto.map && [ "$(ls $R/other)" = x ] && ! grep -q oem_data $R/calls'
 run uninstall $ID; ok "제거: 링크만 지우고 가리키던 곳은 그대로" '[ ! -L $G ] && [ -s $R/other/x ]'
 rm $R/free-big
 # ---- the release folder as it is: with the real map ----
@@ -126,7 +140,7 @@ REAL=$(cd "$U" && echo *.map); if [ "$REAL" != "*.map" ]; then
 	same() { for f in $REAL; do cmp -s $M/$f "$U/$f" || return 1; done; }
 	[ ! -d $D ] || run uninstall $ID; run install $R/p.zip; rc=$?; ok "배포 폴더($REAL): 지도가 없는 차에 지도까지" '[ $rc = 0 ] && same && grep -q "$ONE: placed in $M" $L'
 	run install --update $R/p.zip; ok "배포 폴더: 업데이트 때는 차의 지도를 그대로 둔다" 'grep -q "$ONE: already in the car" $L && cmp -s $M/$ONE "$U/$ONE"'
-	run uninstall $ID; echo 3.0G > $R/free-big; run install $R/p.zip; ok "배포 폴더: 큰 저장소가 있으면 그리로" 'cmp -s $G/$ONE "$U/$ONE" && [ ! -e $M/$ONE ]'; rm $R/free-big
+	run uninstall $ID; echo 900.0M > $R/free-big; run install $R/p.zip; ok "배포 폴더: /oem_data에 자리가 더 많으면 그리로" 'cmp -s $G/$ONE "$U/$ONE" && [ ! -e $M/$ONE ]'; rm $R/free-big
 	run uninstall $ID; echo 90M > $R/free; run install $R/p.zip; rc=$?; ok "배포 폴더: 공간이 모자라면 앱만" '[ $rc = 0 ] && [ ! -e $M/$ONE ] && [ ! -e $M/$ONE.usb ] && grep -q "$ONE: not enough space" $L'
 fi
 # ---- logs: do the recorder and the log collector know the ones of this app too ----

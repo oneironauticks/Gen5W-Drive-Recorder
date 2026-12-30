@@ -12,14 +12,19 @@ final class Words {
         if (Lang.ko()) return h > 0 ? h + "시간 " + m + "분" : m > 0 ? m + "분" : s + "초";
         return h > 0 ? h + " h " + m + " min" : m > 0 ? m + " min" : s + " s";
     }
-    /** "excluding 44 s stopped, 5 min parked" */
+    /** "excluding 44 s stopped, 5 min parked". If idling counts, the time in P is still not driving time, but it is in the efficiency */
     static String rests(Trip v) {
         double parked = Math.max(0, v.sec - v.driving); StringBuilder b = new StringBuilder();
         if (v.driving > 0) b.append(say("정차 ", "Stopped ")).append(time(Math.max(0, v.driving - v.moving)));
-        if (v.gear && parked >= 60) b.append(b.length() > 0 ? ", " : "").append(say("주차 " + time(parked) + " 제외", "parked " + time(parked) + " (not counted)"));
+        if (v.idle) b.append(b.length() > 0 ? ", " : "").append(v.gear && parked >= 60 ? say("공회전 " + time(parked) + "(전비에 포함)", (b.length() > 0 ? "e" : "E") + "fficiency includes " + time(parked) + " of idling") : say("전비에 공회전 포함", (b.length() > 0 ? "e" : "E") + "fficiency includes idling"));
+        else if (v.gear && parked >= 60) b.append(b.length() > 0 ? ", " : "").append(say("주차 " + time(parked) + " 제외", "parked " + time(parked) + " (not counted)"));
         else if (!v.gear && v.driving > 0) b.append(b.length() > 0 ? ", " : "").append(say("기어 정보 없음", "no gear signal"));
         return b.toString();
     }
+    /** The title over the efficiency of a past drive: the number of the cluster, or the one worked out here. t = null for this drive */
+    static String efficiency(Trip t) { return t == null || Double.isNaN(t.efficiency()) ? say("전비", "Efficiency") : t.car ? say("계기판 전비", "From cluster") : say("앱 계산 전비", "From app"); }
+    /** The same on the shared photo, where there is room and whoever gets it does not know the screen */
+    static String shared(Trip t) { return Lang.ko() || Double.isNaN(t.efficiency()) ? efficiency(t) : t.car ? "Efficiency (cluster)" : "Efficiency (app)"; }
     // ---- dates ----
     private static final String WEEK = "일월화수목금토"; private static final String[] DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }, MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     private static Calendar at(long ms) { Calendar c = Calendar.getInstance(); c.setTimeInMillis(ms); return c; }
@@ -42,15 +47,17 @@ final class Words {
     // ---- efficiency ----
     static String[] periods() { return Lang.ko() ? new String[] { "주간", "월간", "연간" } : new String[] { "Week", "Month", "Year" }; }
     static String span(int period) { return Lang.ko() ? new String[] { "7일", "30일", "12달" }[period] : new String[] { "7 days", "30 days", "12 months" }[period]; }
-    /** by = in steps of 0.1 km/kWh */
+    /** by = in steps of 0.1 of the unit shown. With kWh/100km a higher number is not better, so it says more or less used */
     static String than(int period, long by) {
         String s = span(period), n = Hud.fixed(Math.abs(by) / 10.0, 1);
+        if (by != 0 && Units.now == Units.PER_100) return say("그 전 " + s + "보다 " + n + (by > 0 ? " 더 씀" : " 덜 씀"), n + (by > 0 ? " more" : " less") + " than previous " + s);
         return by == 0 ? say("그 전 " + s + "과 같음", "Same as the previous " + s) : say("그 전 " + s + "보다 " + n + (by > 0 ? " 높음" : " 낮음"), n + (by > 0 ? " above" : " below") + " previous " + s);
     }
 
     /** What is going on now. "" if there is nothing to tell */
     static String state(Live v) {
         if (v.note != null && !v.on) return v.note;
+        if (v.unsaved) return say("저장공간이 부족해 저장하지 못하는 중", "Storage full, not saving");
         if (!Double.isNaN(v.charge)) return say("충전 중", "Charging");
         if (!v.heard) return say("연결 중", "Connecting");
         if (!v.fix) return say("GPS 신호를 기다리는 중", "Waiting for GPS");

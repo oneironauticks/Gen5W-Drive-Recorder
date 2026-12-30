@@ -22,9 +22,10 @@ final class Trend extends Blank {
 
     /** One graph, worked out. Made by the worker thread */
     private static final class Chart {
-        final int W, period; final Slots.Slot[] all; final double[] sum, old; final int[] marks; final float[] x, y, bar; final float slot, wide, level; final Path line, was, mean = new Path();
+        final Units unit = Units.now; final int W, period; final Slots.Slot[] all; final double[] sum, old; final int[] marks; final float[] x, y, bar; final float slot, wide, level; final Path line, was, mean = new Path();
         Chart(List<Slots.Use> uses, int period, long now, int W) {
             this.W = W; this.period = period; all = Slots.slots(uses, period, now); Slots.Slot[] past = Slots.slots(uses, period, Slots.before(period, now)); sum = Slots.sum(all); old = Slots.sum(past);
+            for (Slots.Slot[] a : new Slots.Slot[][] { all, past }) for (Slots.Slot k : a) k.eff = unit.eff(k.eff); sum[2] = unit.eff(sum[2]); old[2] = unit.eff(old[2]);
             int n = all.length; x = new float[n]; y = new float[n]; bar = new float[n]; slot = (float) (W - LEFT - RIGHT) / n; wide = Math.min(40, slot * .6f);
             double lo = Double.isNaN(sum[2]) ? 0 : sum[2], hi = lo, far = 1; for (Slots.Slot[] a : new Slots.Slot[][] { all, past }) for (Slots.Slot k : a) if (k.known()) { lo = Math.min(lo, k.eff); hi = Math.max(hi, k.eff); }
             for (Slots.Slot k : all) far = Math.max(far, k.m);
@@ -69,15 +70,15 @@ final class Trend extends Blank {
     @Override void paint(Canvas c) {
         if (v.valetOn) { text = Words.say("발레 모드에서는 전비를 표시하지 않습니다", "Efficiency is hidden in valet mode"); back(c); s.center(c, text, (DOCK + w) / 2, h / 2 + 9, 26, Skin.PLAIN, s.line1); return; }
         back(c);
-        Chart k = chart; float tall = h - 2 * EDGE;
+        Chart k = chart != null && chart.unit == Units.now ? chart : null; float tall = h - 2 * EDGE;
         s.sheet(c, 556, EDGE, w - 556 - edge(w), tall, 40);
         c.save(); c.translate(DOCK, EDGE); plate(c, 0, 0, 400, (int) tall, "");
         if (k != null) {
             String span = Words.span(k.period); boolean known = !Double.isNaN(k.sum[2]), was = !Double.isNaN(k.old[2]);
             s.text(c, Words.say("최근 " + span + " 평균 전비", "Average, last " + span), 28, 37, 20, Skin.MEDIUM, 0xffffffff);
-            float x = s.text(c, known ? fixed(k.sum[2], 1) : "--", 24, 160, 126, Skin.BOLD, 0xffffffff); s.text(c, "km/kWh", x + 12, 160, 26, Skin.PLAIN, s.onBrand2);
+            String big = known ? fixed(k.sum[2], 1) : "--"; float size = Math.min(126, 126 * (324 - s.width(k.unit.eff, 26, Skin.PLAIN)) / s.width(big, 126, Skin.BOLD)), x = s.text(c, big, 24, 160, size, Skin.BOLD, 0xffffffff); s.text(c, k.unit.eff, x + 12, 160, 26, Skin.PLAIN, s.onBrand2);
             if (known && was) s.text(c, Words.than(k.period, Math.round(k.sum[2] * 10) - Math.round(k.old[2] * 10)), 28, 208, 22, Skin.PLAIN, 0xffffffff);
-            for (int i = 0; i < 2; i++) { float y = row(i, tall) + 40; String unit = i == 0 ? "km" : "kWh"; s.right(c, unit, 372, y, 20, Skin.PLAIN, s.line1); s.right(c, !known ? "--" : i == 0 ? km(k.sum[0]) : much(k.sum[1]), 367 - s.width(unit, 20, Skin.PLAIN), y, 30, Skin.BOLD, s.title); }
+            for (int i = 0; i < 2; i++) { float y = row(i, tall) + 40; String unit = i == 0 ? k.unit.far : "kWh"; s.right(c, unit, 372, y, 20, Skin.PLAIN, s.line1); s.right(c, !known ? "--" : i == 0 ? far(k.sum[0]) : much(k.sum[1]), 367 - s.width(unit, 20, Skin.PLAIN), y, 30, Skin.BOLD, s.title); }
             float y = tall - 31; s.box(c, 28, y - 10, 26, 6, 3, s.uses[0]); x = s.text(c, Words.say("최근 " + span, "Last " + span), 63, y, 20, Skin.PLAIN, s.line1);
             if (was) { s.box(c, x + 23, y - 10, 26, 6, 3, faint()); s.text(c, Words.say("그 전 " + span, "Previous"), x + 58, y, 20, Skin.PLAIN, s.line1); }
         }
@@ -85,7 +86,7 @@ final class Trend extends Blank {
         segment(c, "period", Words.periods(), period, DOCK + 28, EDGE + 234, 344);
         if (k == null || k.W != room) return;                  // the width has just changed: a new graph comes soon
         int at = k.at(picked);
-        if (at < 0) { s.center(c, Double.isNaN(k.sum[2]) ? Words.say("최근 " + Words.span(k.period) + " 동안 전비를 잰 주행이 없습니다", "No drives with efficiency data in the last " + Words.span(k.period)) : Words.say("하루에 0.5 km 넘게 달리면 여기에 그려집니다", "Drive more than 0.5 km in a day to see it here"), (556 + w - EDGE) / 2, h / 2 + 9, 26, Skin.PLAIN, s.line1); return; }
+        if (at < 0) { s.center(c, Double.isNaN(k.sum[2]) ? Words.say("최근 " + Words.span(k.period) + " 동안 전비를 잰 주행이 없습니다", "No drives with efficiency data in the last " + Words.span(k.period)) : Words.say("하루에 " + far(500) + " " + k.unit.far + " 넘게 달리면 여기에 그려집니다", "Drive more than " + far(500) + " " + k.unit.far + " in a day to see it here"), (556 + w - EDGE) / 2, h / 2 + 9, 26, Skin.PLAIN, s.line1); return; }
         c.save(); c.translate(ATX, ATY); draw(c, k, at); c.restore();
     }
     private int faint() { return s.uses[1] & 0xffffff | 0x99000000; }
@@ -104,8 +105,8 @@ final class Trend extends Blank {
         for (int i = 0; i < k.all.length; i++) if (i == at || (k.all.length - 1 - i) % step == 0 && Math.abs(i - at) * k.slot > (W < 1000 ? label : 84)) s.center(c, Words.tick(k.all[i].from, k.period), k.x[i], H - 14, 22, i == at ? Skin.MEDIUM : Skin.PLAIN, i == at ? s.title : s.line2);
         Path tail = new Path(); tail.moveTo(x - 13, 95); tail.lineTo(x + 13, 95); tail.lineTo(x, 109); tail.close(); p.setColor(s.tone[2]); p.setStyle(Paint.Style.FILL); c.drawPath(tail, p);
         s.box(c, call, 0, CALL, 96, 28, s.tone[2]);
-        s.text(c, k.period == Slots.YEAR ? Words.monthYear(now.from) : Words.day(now.from), call + 24, 32, 22, Skin.PLAIN, s.line1); s.right(c, km(now.m) + " km", call + CALL - 24, 32, 22, Skin.PLAIN, s.line1);
-        s.text(c, "km/kWh", s.text(c, fixed(now.eff, 1), call + 23, 78, 46, Skin.BOLD, s.title) + 8, 78, 22, Skin.PLAIN, s.line1); s.right(c, much(now.wh) + " kWh", call + CALL - 24, 78, 22, Skin.PLAIN, s.line1);
+        s.text(c, k.period == Slots.YEAR ? Words.monthYear(now.from) : Words.day(now.from), call + 24, 32, 22, Skin.PLAIN, s.line1); s.right(c, far(now.m) + " " + k.unit.far, call + CALL - 24, 32, 22, Skin.PLAIN, s.line1);
+        s.text(c, k.unit.eff, s.text(c, fixed(now.eff, 1), call + 23, 78, 46, Skin.BOLD, s.title) + 8, 78, 22, Skin.PLAIN, s.line1); s.right(c, much(now.wh) + " kWh", call + CALL - 24, 78, 22, Skin.PLAIN, s.line1);
     }
     private void stroke(Canvas c, Path q, float wide, int color) { Paint p = s.p; p.setColor(color); p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(wide); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); c.drawPath(q, p); p.setStyle(Paint.Style.FILL); }
 }

@@ -68,7 +68,7 @@ class Test(unittest.TestCase):
         for a in top:                                                                                                  # there is no way to take a whole area
             with s.assertRaises(StopIteration): go(top, drive.called(a), '0', '', '0', a, '', '')
         with unittest.mock.patch.object(drive, 'answer', lambda q, t=iter(['nunavut', 'nunavut', 'nunavut', '']): next(t)), contextlib.redirect_stdout(io.StringIO()) as o: drive.choose(drive.below('north-america/canada'))
-        s.assertEqual(o.getvalue().count('차에는 2000 MB쯤 들어간다'), 2); s.assertRegex(o.getvalue(), r'nunavut +2146 MB! '); s.assertIn('! 는 한 장이', o.getvalue())      # says so while choosing if it is too large
+        s.assertEqual(o.getvalue().count('차에는 합쳐 1000 MB쯤, 한 장은 700 MB쯤까지 들어간다'), 2); s.assertRegex(o.getvalue(), r'nunavut +2146 MB! '); s.assertIn('! 는 한 장이', o.getvalue())      # says so while choosing if it is too large
     def get(s, *words, typed):
         with unittest.mock.patch.object(drive, 'answer', lambda q, t=iter(typed): next(t)): return s.run_('get', *words)
     def test_get_region(s):
@@ -124,9 +124,20 @@ class Test(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, NEMESIS_SRC=str(old)):
             s.assertRaisesRegex(drive.Stop, 'nemesis.h가 없다', drive.nemesis); (old / 'nemesis.h').write_text('#define NEMESIS_VERSION "1.16.7"\n'); s.assertRaisesRegex(drive.Stop, '1.16.7이다', drive.nemesis)
             (old / 'nemesis.h').write_text('#define NEMESIS_VERSION "1.20.0"\n'); s.assertEqual(drive.nemesis(), old)
+        with unittest.mock.patch.dict(os.environ): os.environ.pop('NEMESIS_SRC', None); s.assertIsNone(drive.nemesis())      # its packager is a program: only a folder that was named is used
         if not drive.nemesis(): s.skipTest('NEMESIS 소스가 없다')
         drive.PKG = s.dir / 'pkg'; drive.PKG.mkdir(); drive.APK = s.dir / 'a.apk'; drive.APK.write_bytes(b'PK'); (drive.PKG / 'NEMESIS.data').write_text('[nemesis]\nversion=1.2\nid=com.other.car\npackage-version=1.0.0\ndetailed-desc=' + 'x' * 257 + '\n')
         s.assertRaisesRegex(drive.Stop, 'detailed-desc is 257', drive.bundle, s.dir / 'z.zip', [])                    # what the car would refuse stops here
+    def test_half(s):                                                                                       # a copy that breaks off (full disk) leaves nothing that looks finished
+        s.assertEqual(s.build('--map', 'kanto')[0], 0); s.assertIn('NEMESIS.data', s.made()); (drive.OUT / 'kanto.map').unlink(); real = drive.shutil.copyfile
+        def full(f, to):
+            if '.map' in Path(to).name: Path(to).write_bytes(b'half'); raise OSError(28, 'No space left on device')
+            return real(f, to)
+        with unittest.mock.patch.object(drive.shutil, 'copyfile', full): code, said = s.build('--map', 'kanto')
+        s.assertEqual(code, 1); s.assertIn('No space left', said); s.assertEqual([n for n in s.made() if '.map' in n or n == 'NEMESIS.data'], []); s.assertEqual(s.build('--map', 'kanto')[0], 0); s.assertIn('kanto.map', s.made())
+    def test_jdk(s):                                                                                        # one that cannot be run on this computer is passed over
+        bad = s.dir / 'bad/bin'; bad.mkdir(parents=True); [((bad / n).write_bytes(b'no program'), (bad / n).chmod(0o644)) for n in ('java' + drive.EXE, 'javac' + drive.EXE)]
+        with unittest.mock.patch.dict(os.environ, JAVA_HOME=str(bad.parent)): s.assertNotEqual(drive.jdk(), bad.parent)
     def test_id_in_one_place(s):
         root = Path(drive.__file__).parent; mine = drive.app_id(); files = [root / 'drive.py', root / 'app/build.gradle', *(root / 'nemesis').rglob('*.sh'), *(root / 'app/src/main').rglob('*.java'), root / 'app/src/main/AndroidManifest.xml']
         s.assertGreater(len(files), 20); s.assertEqual([f.name for f in files if re.search(rf'(?<!package )(?<!namespace .){re.escape(mine)}(?!\.[A-Z])', f.read_text(encoding='utf-8'))], [])

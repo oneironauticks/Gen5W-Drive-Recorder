@@ -54,7 +54,7 @@ final class Trips extends Hud {
             s.center(c, Words.month(t.start), PAD + 43, y + 36, 17, Skin.MEDIUM, ink); s.center(c, Words.date(t.start), PAD + 43, y + 64, 28, Skin.BOLD, ink);
             String day = Words.weekday(t.start) + " " + Words.clock(t.start); if (marked != null && s.width(day, 22, Skin.BOLD) > wide - 144) day = day.substring(0, 3) + " " + Words.clock(t.start);          // place of the selection circle (long weekdays in English)
             s.text(c, day, PAD + 88, y + 38, 22, on ? Skin.BOLD : Skin.MEDIUM, on ? s.title : s.line1);
-            s.text(c, km(t.distance) + " km", PAD + 88, y + 66, 19, Skin.PLAIN, s.line2);
+            s.text(c, far(t.distance) + " " + Units.now.far, PAD + 88, y + 66, 19, Skin.PLAIN, s.line2);
             if (marked != null) { float cx = PAD + wide - 32, cy = y + 32; if (marked.contains(t.id)) { s.dot(c, cx, cy, 15, s.brand); s.icon(c, Skin.CHECK, cx - 11, cy - 11, 22, 2.6f, 0xffffffff); } else { s.dot(c, cx, cy, 15, s.line2); s.dot(c, cx, cy, 13, on ? s.face : s.raise); } }
             s.right(c, Words.time(t.time()), PAD + wide - 16, y + 66, 19, Skin.PLAIN, s.line2);
             spot("row" + i, PAD, y, wide, ROW, 0);

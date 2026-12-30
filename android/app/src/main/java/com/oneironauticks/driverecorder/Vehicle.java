@@ -16,10 +16,10 @@ import java.util.Set;
  */
 final class Vehicle {
     private static final long AGAIN = 10000;
-    private static final int ODO = 31, TRIP = 22, UNIT = 1, DIGIT = 48;
+    private static final int ODO = 31, TRIP = 22, RESET = 23, AVERAGE = 2, UNIT = 1, DIGIT = 48;
     private final Context app;
     private Object info, hev, bcm, record;
-    private Method gearP, status, shown, micom, home, drove, stood, mains, evse;
+    private Method gearP, status, shown, lit, micom, home, drove, stood, mains, evse;
     private final Set<String> told = new HashSet<>(), absent = new HashSet<>();        // log each thing only once / classes this car does not have
     private long triedAt;
     private final EnergyMeter.Ready ready = new EnergyMeter.Ready();
@@ -37,7 +37,7 @@ final class Vehicle {
     private void connect() {
         triedAt = SystemClock.elapsedRealtime();
         if (info == null && (info = make("com.hkmc.micom.VehicleInfoManager")) != null) { gearP = method(info, "getGearPStatus"); micom = method(info, "getVehicleSpeed"); }
-        if (bcm == null && (bcm = make("com.hkmc.bcm.BCMManager")) != null) shown = method(bcm, "getSpeed_KMHUnit");
+        if (bcm == null && (bcm = make("com.hkmc.bcm.BCMManager")) != null) { shown = method(bcm, "getSpeed_KMHUnit"); lit = method(bcm, "getIGNStatus"); }
         if (hev == null && (hev = make("com.hkmc.hev.HEVManager")) != null) status = method(hev, "getHEVStatus", int.class);
         // counted by the stock telematics at every ignition. It starts before us, so it fills in the time before the app was running
         if (record == null && (record = make("com.hkmc.telematics.hscan.tm_interface.TM_HSCANAdapter")) != null) { home = method(record, "getStartOdometer", byte.class); drove = method(record, "getCarInfoEnginDriveTime"); stood = method(record, "getCarInfoEnginIdleTime"); mains = method(record, "getCCM_EvseMainsPwr"); evse = method(record, "getVCMS_EvsePwrDis"); }
@@ -83,8 +83,8 @@ final class Vehicle {
         StringBuilder raw = new StringBuilder();
         for (int i : EnergyMeter.FLAGS) raw.append(raw.length() == 0 ? " (" : " ").append(i).append('=').append(status(i));
         for (int i : EnergyMeter.POWER) raw.append(' ').append(i).append('=').append(status(i));
-        // To compare: 31 = odometer x0.1 km, 22 = cluster efficiency of this drive x0.1, 23 = it started over, 2 = average efficiency of the cluster x0.1, 1 and 48 = unit and decimals of the efficiency (Dash), start = odometer at ignition
-        for (int i : new int[] { ODO, TRIP, 23, 2, UNIT, DIGIT }) raw.append(' ').append(i).append('=').append(status(i));
+        // To compare: 31 = odometer x0.1 km, 22 = efficiency of the ignition before this one x0.1 (trip), 23 = it started over, 2 = average efficiency of the cluster x0.1, 1 and 48 = their unit (0 = km/kWh, 1 = kWh/100km, 2 and 3 = mi/kWh) and 1 = no decimals, start = odometer at ignition
+        for (int i : new int[] { ODO, TRIP, RESET, AVERAGE, UNIT, DIGIT }) raw.append(' ').append(i).append('=').append(status(i));
         return rule.report() + ", cluster " + says(read(bcm, shown)) + ", micom " + says(read(info, micom)) + ", gear " + (gear() == Gear.UNKNOWN ? "none" : gear() == Gear.WAITING ? "waiting" : gear() == Gear.P ? "ok P" : "ok not P")
                 + ", energy " + (status(EnergyMeter.FLAGS[EnergyMeter.CAPACITY]) < 0 ? "none" : ready.ok ? "ok" : "waiting") + raw + " start=" + startOdometer() + ")";
     }
@@ -96,18 +96,33 @@ final class Vehicle {
     }
     private int status(int flag) { double v = read(hev, status, flag); return Double.isNaN(v) ? -1 : (int) v; }
 
+    /** Whether the ignition is on: 1 or 0, -1 if it cannot be read. One of the two stock services always answers "off", so 0 only means something after a 1. Each call leaves a line in the car's log */
+    int ignition() { if (lit != null) try { return Boolean.TRUE.equals(lit.invoke(bcm)) ? 1 : 0; } catch (Throwable e) { say("getIGNStatus failed", e); } return -1; }
     /** Odometer, in steps of 100 m. -1 if it cannot be read */
     int odometer() { return status(ODO); }
-    /** Odometer when the ignition was last turned on, in steps of 100 m. -1 if it cannot be read */
+    /** Odometer when the ignition was last turned on, or when the head unit came back after that, in steps of 100 m. -1 if it cannot be read */
     int startOdometer() { double km = read(record, home, (byte) 1); return km > 0 ? (int) Math.round(km * 10) : -1; }
     /** Time moving and time standing in this ignition (seconds). NaN if it cannot be read */
     double drove() { return read(record, drove); }
     double stood() { return read(record, stood); }
-    /** Cluster efficiency of this drive, as sent (Dash). -1 if it cannot be read */
+    /** The final efficiency the cluster gave the ignition before this one, x10 as sent. -1 if it cannot be read */
     int trip() { return status(TRIP); }
-    /** Unit and decimals of that efficiency (Dash.unit) */
-    int unit() { return status(UNIT); }
-    int digit() { return status(DIGIT); }
+    /** The same in km/kWh, whatever unit the cluster shows. NaN while the cluster has not sent it or its unit yet, 0 if there is none (1023): the car did not move in that ignition. The stock history converts it in the same way */
+    double last() {
+        int v = trip(), unit = unit(); double n = Math.min(v, 999) / (status(DIGIT) == 1 ? 1 : 10.0);
+        return v >= 1023 ? 0 : v <= 0 || unit < 0 ? Double.NaN : unit == 1 ? 100 / n : unit > 1 ? n * 1.609344 : n;
+    }
+    /**
+     * The unit the car shows its efficiency in: 0 = km/kWh, 1 = kWh/100km, 2 and 3 = mi/kWh. -1 if it is not known.
+     * All values are 0 before they arrive and with the ignition off, and they arrive one by one. So a 0 only counts once the average efficiency, which the car sends next to it, is there too.
+     */
+    int unit() { int u = status(UNIT); return u > 3 || u == 0 && average() <= 0 ? -1 : u; }
+    /** Whether the cluster has begun a new count in this ignition. Only then is last() the final number of the one before */
+    boolean closed() { return status(RESET) == 1; }
+    /** Whether the cluster goes on with the count of the ignition before, as it does if the car was off only briefly. Before its values arrive, and with the ignition off, both are 0 */
+    boolean goesOn() { return trip() > 0 && status(RESET) == 0; }
+    /** The average efficiency at the bottom of the cluster x10. Only for the log, and to see that the values are there */
+    int average() { return status(AVERAGE); }
     boolean hasEnergy() { return status != null; }
     /** Whether all energy values have arrived (EnergyMeter.Ready) */
     boolean energyReady() { return ready.ok; }

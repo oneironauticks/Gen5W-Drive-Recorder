@@ -35,7 +35,9 @@ def jdk():
             '/Library/Java/JavaVirtualMachines/*17*/Contents/Home', '~/Library/Java/JavaVirtualMachines/*17*/Contents/Home', '/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home',
             '/usr/lib/jvm/*17*', '~/.sdkman/candidates/java/17*', r'%ProgramFiles%\*\jdk-17*', r'%LOCALAPPDATA%\Programs\*\jdk-17*')), []), reverse=True):
         java = Path(p, 'bin/java' + EXE)
-        if java.exists() and Path(p, 'bin/javac' + EXE).exists() and b'version "17' in subprocess.run([str(java), '-version'], capture_output=True).stderr: return Path(p)      # without javac it is a JRE that can only run programs
+        try:
+            if java.exists() and Path(p, 'bin/javac' + EXE).exists() and b'version "17' in subprocess.run([str(java), '-version'], capture_output=True).stderr: return Path(p)      # without javac it is a JRE that can only run programs
+        except OSError: pass                                             # made for another kind of computer, or not allowed to run: try the next one
     raise Stop('JDK 17이 없다. wiki/컴퓨터-준비하기.md를 본다. 다른 곳에 깔았으면 JAVA_HOME에 적는다')
 
 def sdk():
@@ -78,9 +80,9 @@ def check():
     if bad: raise Stop('위의 "없음"을 갖춘 뒤에 빌드한다')
 
 # ---- maps ----
-# Continents, and countries whose maps are split into states or regions. A country comes right after its continent. Same folders as on the server
-AREAS = {'asia': '아시아', 'asia/japan': '일본', 'asia/china': '중국', 'asia/india': '인도', 'asia/indonesia': '인도네시아', 'australia-oceania': '오세아니아', 'europe': '유럽', 'europe/germany': '독일', 'europe/france': '프랑스',
-    'europe/italy': '이탈리아', 'europe/spain': '스페인', 'europe/netherlands': '네덜란드', 'europe/united-kingdom': '영국', 'russia': '러시아', 'north-america': '북아메리카', 'north-america/us': '미국', 'north-america/canada': '캐나다', 'central-america': '중앙아메리카', 'south-america': '남아메리카', 'south-america/brazil': '브라질', 'africa': '아프리카'}
+# Continents, and countries whose maps are split into states or regions. A country comes right after its continent. Same folders as on the server. The app shows them too (World.java)
+NAMES = json.loads((ASSETS / 'areas.json').read_text(encoding='utf-8'))
+AREAS = {a['path']: a['name'] for a in NAMES}
 def area(r): return r['path'].rsplit('/', 1)[0]
 def regions(): return json.loads((ASSETS / 'regions.json').read_text(encoding='utf-8'))
 def head(f):
@@ -90,7 +92,7 @@ def says(b): return struct.unpack('>q', b[28:36])[0]                     # the s
 def whole(f): return f.is_file() and is_map(head(f)) and says(head(f)) == f.stat().st_size
 def held(): return [f for f in sorted(MAPS.glob('*.map')) if whole(f)]
 def file(r): return MAPS / (r['id'] + '.map')
-ROOM = 2000                                                              # MB, an estimate. Maps go to /oem_data (3 GiB). The app and the installer leave 500 MB of it free, and NEMESIS and the stock software use some
+ROOM, ONE = 1000, 700                                                    # MB, estimates: all maps together, and a single one. Maps go to /data and /oem_data (1 GiB each, about 840 and 530 MB free). The app and the installer leave 100 and 200 MB of that free, and a map has to fit in one of them
 def label(r): return f"{r['name']}({r['id']})"
 def made(f): return time.strftime('%Y-%m-%d', time.gmtime(struct.unpack('>q', head(f)[36:44])[0] / 1000))
 
@@ -113,14 +115,14 @@ def show(xs, number=False):
     for n, x in enumerate(xs, 1):
         at = f'{n:>4})' if number else ''
         if isinstance(x, str): print(f"{at}  {('  ' if x.rpartition('/')[0] in xs else '') + called(x):<26}{gap}{about_area(x)}")
-        else: print(f"{at}{'*' if x['id'] in mine else ' '} {x['id']:<26}{x['mb']:>6} MB{'!' if x['mb'] > ROOM else ' '} {x['name']} / {x['en']}")
+        else: print(f"{at}{'*' if x['id'] in mine else ' '} {x['id']:<26}{x['mb']:>6} MB{'!' if x['mb'] > ONE else ' '} {x['name']} / {x['en']}")
 def note(xs):
-    if any(isinstance(x, dict) and x['mb'] > ROOM for x in xs): print(f'! 는 한 장이 {ROOM} MB를 넘어 차에 안 들어갈 수 있는 지도')
+    if any(isinstance(x, dict) and x['mb'] > ONE for x in xs): print(f'! 는 한 장이 {ONE} MB를 넘어 차에 안 들어갈 수 있는 지도')
 
 def usage():
     """--help: the commands and the list of areas."""
     print(HELP); print(f'지역. 그 안으로 들어가 나라나 주를 하나씩 고른다. 맨 앞의 영어 이름을 적는다: get europe, get us'); show(list(AREAS))
-    print(f'모두 {len(regions())}장이고, 나라나 주의 이름을 바로 적어도 된다: get south-korea, get switzerland, get california\n차에 들어가는 지도는 합쳐 {ROOM} MB쯤이다. 달릴 곳의 지도만 고른다.')
+    print(f'모두 {len(regions())}장이고, 나라나 주의 이름을 바로 적어도 된다: get south-korea, get switzerland, get california\n차에 들어가는 지도는 합쳐 {ROOM} MB쯤, 한 장은 {ONE} MB쯤까지다. 달릴 곳의 지도만 고른다.')
 
 def maps(*words):
     word = ' '.join(words); a = where(word); xs = below(a) if a else find(word, regions())
@@ -135,7 +137,7 @@ def choose(xs, got=None, top=True):
         if fresh: show(xs, True); note(xs)
         if got:
             mb = sum(r['mb'] for r in got.values()); print(f"고른 지도 {len(got)}장, {mb} MB: {', '.join(map(label, got.values()))}")
-            if mb > ROOM: print(f'  차에는 {ROOM} MB쯤 들어간다. 뺄 지도를 다시 적으면 빠진다')
+            if mb > ROOM or big(got.values()): print(f'  차에는 합쳐 {ROOM} MB쯤, 한 장은 {ONE} MB쯤까지 들어간다. 뺄 지도를 다시 적으면 빠진다')
         fresh = False; said = answer('번호나 영어 이름(여럿이면 1 3처럼). ' + ('뒤로는 Enter: ' if not top else '다 골랐으면 Enter: ' if got else '그만두기는 Ctrl+C: '))
         if not said and (got or not top): return list(got.values())
         if not said or re.fullmatch(r'[\d\s,]+', said): took = [xs[n - 1] for n in numbers(said, len(xs))]
@@ -158,15 +160,17 @@ def pick(words):
     for x in map(one, words): got.update({x['id']: x}) if isinstance(x, dict) else enter(x, got)
     return list(got.values())
 
+def big(rs): return [r for r in rs if r['mb'] > ONE]
 def heavy(rs):
     mb = sum(r['mb'] for r in rs)
-    if mb > ROOM: print(f'고른 지도가 합쳐 {mb} MB다. 차에는 {ROOM} MB쯤 들어가고, 설치할 때 자리가 모자란 지도는 건너뛴다')
+    if mb > ROOM or big(rs): print(f'고른 지도가 합쳐 {mb} MB다. 차에는 합쳐 {ROOM} MB쯤, 한 장은 {ONE} MB쯤까지 들어가고, 설치할 때 자리가 모자란 지도는 건너뛴다')
 
-def room(rs):
-    """Before downloading several, tell the total and check that it fits on this computer."""
+def room(rs, chosen=()):
+    """Before downloading several, tell the total and check that it fits on this computer. chosen = the maps that are then copied to dist as well."""
     mb = sum(r['mb'] for r in rs)
     if len(rs) > 1: print(f'지도 {len(rs)}장, 합쳐 {mb} MB를 받는다. 그만두기: Ctrl+C')
     near = next(p for p in (MAPS, *MAPS.parents) if p.exists())
+    mb += sum(r['mb'] for r in chosen if not (OUT / file(r).name).exists())
     if shutil.disk_usage(near).free < mb * 1e6 + 100e6: raise Stop(f'디스크에 {mb + 100} MB가 비어 있어야 한다')
 
 def ask(r, **h): return urllib.request.urlopen(urllib.request.Request(SERVER + r['path'], headers={'User-Agent': 'map-list', **h}), timeout=60)
@@ -219,7 +223,7 @@ def choose_kind():
         n = numbers(answer('번호: '), 2)
         if len(n) == 1: return n[0] == 2
 
-def choose_regions(got=None): print(f'차에 들어가는 지도는 합쳐 {ROOM} MB쯤이다. 지역으로 들어가 달릴 곳의 지도만 담는다'); return choose(list(AREAS), got)
+def choose_regions(got=None): print(f'차에 들어가는 지도는 합쳐 {ROOM} MB쯤, 한 장은 {ONE} MB쯤까지다. 지역으로 들어가 달릴 곳의 지도만 담는다'); return choose(list(AREAS), got)
 
 def choose_maps():
     mine = {f.stem: f for f in held()}; mine = [(r, mine[r['id']]) for r in find('', regions()) if r['id'] in mine]
@@ -252,11 +256,11 @@ def app_id(): return about('id', r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+')      
 # ---- packing ----
 def framework(): return next(iter((PROJECT / 'system/framework').glob('*.odex')), None)
 def nemesis():
-    """The native folder of the NEMESIS source. None if it is not on this computer. Stops if it is older than the reference: passing the old rules proves nothing."""
-    own = os.environ.get('NEMESIS_SRC'); n = Path(own) if own else next(PROJECT.parent.parent.glob(f'*/hmg_nemesis-main-{NEMESIS}/NEMESIS Source/native'), None)
-    if not n or not (n / 'nemesis.h').is_file():
-        if own: raise Stop(f'NEMESIS_SRC에 적은 {n}에 nemesis.h가 없다. NEMESIS {NEMESIS} 소스의 "NEMESIS Source/native" 폴더를 적는다')
-        return None
+    """The native folder of the NEMESIS source, from NEMESIS_SRC. None if that is not set: its packager is a program, so it is never searched for. Stops if it is older than the reference: passing the old rules proves nothing."""
+    own = os.environ.get('NEMESIS_SRC')
+    if not own: return None
+    n = Path(own)
+    if not (n / 'nemesis.h').is_file(): raise Stop(f'NEMESIS_SRC에 적은 {n}에 nemesis.h가 없다. NEMESIS {NEMESIS} 소스의 "NEMESIS Source/native" 폴더를 적는다')
     has = re.search(r'#define NEMESIS_VERSION "([\d.]+)"', (n / 'nemesis.h').read_text(encoding='utf-8')).group(1)
     if [int(x) for x in has.split('.')] < [int(x) for x in NEMESIS.split('.')]: raise Stop(f'{n}은 NEMESIS {has}이다. {NEMESIS} 이상의 소스가 있어야 한다')
     return n
@@ -273,7 +277,7 @@ def inspect():
     if signer(java) not in run(java / 'bin' / ('java' + EXE), '-jar', tools / 'lib/apksigner.jar', 'verify', '--print-certs', APK).stdout.lower(): raise Stop('APK가 이 컴퓨터의 키로 서명되지 않았다')
     with zipfile.ZipFile(APK) as z:
         if any(b'FakeDrive' in z.read(n) for n in z.namelist() if re.fullmatch(r'classes\d*\.dex', n)): raise Stop('가짜 GPS가 든 APK다')
-        lost = {'assets/shaders/line_aa_proj.glsl', 'assets/shaders/base_shader.glsl', 'assets/map/dark.xml', 'assets/map/light.xml', 'assets/map/regions.json', 'assets/map/borders.bin', 'assets/fonts/DriveSans-Regular.ttf', 'assets/fonts/OFL.txt', 'assets/legal/THIRD_PARTY_NOTICES.md', 'assets/legal/LICENSE', 'assets/legal/licenses/LGPL-3.0.txt', 'assets/legal/licenses/GPL-3.0.txt', 'assets/legal/licenses/Apache-2.0.txt', 'lib/armeabi-v7a/libvtm-jni.so'} - set(z.namelist())
+        lost = {'assets/shaders/line_aa_proj.glsl', 'assets/shaders/base_shader.glsl', 'assets/map/dark.xml', 'assets/map/light.xml', 'assets/map/regions.json', 'assets/map/areas.json', 'assets/map/borders.bin', 'assets/fonts/DriveSans-Regular.ttf', 'assets/fonts/OFL.txt', 'assets/legal/THIRD_PARTY_NOTICES.md', 'assets/legal/LICENSE', 'assets/legal/licenses/LGPL-3.0.txt', 'assets/legal/licenses/GPL-3.0.txt', 'assets/legal/licenses/Apache-2.0.txt', 'lib/armeabi-v7a/libvtm-jni.so'} - set(z.namelist())
         if lost: raise Stop(f'APK에 없다: {sorted(lost)}')
     if not framework(): print('건너뜀: 차의 프레임워크와 대조(system/framework가 이 컴퓨터에 없다)')
     elif subprocess.run([sys.executable, str(HERE / 'tools/oncar.py'), str(APK)], env={**os.environ, 'ANDROID_HOME': str(sdk()), 'PYTHONUTF8': '1'}).returncode: raise Stop('차에 없는 것을 부른다')
@@ -296,21 +300,30 @@ def bundle(to, ids):
             made = subprocess.run([sys.executable, '-B', str(n.parent / 'tools/make_nemesis_package.py'), str(src), '-o', str(to)], capture_output=True, encoding='utf-8', errors='replace', env={**os.environ, 'PYTHONUTF8': '1'})
             if made.returncode: raise Stop('NEMESIS 조립기가 거절했다: ' + made.stderr.strip().split('\n')[-1].replace(str(src), 'nemesis/pkg'))
             print(f'NEMESIS {NEMESIS} 조립기로 묶었다'); [print('  ' + line.replace(str(src), 'nemesis/pkg')) for line in made.stdout.splitlines() if line.startswith('warning')]; return
-        print(f'건너뜀: NEMESIS {NEMESIS} 조립기의 검사(소스가 이 컴퓨터에 없다). 같은 내용으로 직접 묶는다')
+        print(f'건너뜀: NEMESIS {NEMESIS} 조립기의 검사(NEMESIS_SRC에 소스 폴더를 적지 않았다). 같은 내용으로 직접 묶는다')
         with zipfile.ZipFile(to, 'w', zipfile.ZIP_DEFLATED) as z:
             for f in sorted(src.rglob('*')):
                 if not f.is_file(): continue
                 i = zipfile.ZipInfo(f.relative_to(src).as_posix(), time.localtime()[:6]); i.create_system = 3; i.compress_type = zipfile.ZIP_DEFLATED
                 i.external_attr = (0o100755 if f.suffix == '.sh' else 0o100644) << 16; z.writestr(i, f.read_bytes())      # Windows has no execute permission
 
+def put(f, to):
+    """Copies a file whole or not at all: half a map with the right name would go to the car."""
+    part = to.with_name(to.name + '.part')
+    try: shutil.copyfile(f, part); os.replace(part, to)
+    finally: part.unlink(missing_ok=True)
+
 def lay(ids, chosen):
-    """Makes dist/drive-recorder exactly as chosen this time. Maps and zips from last time are cleared away."""
+    """Makes dist/drive-recorder exactly as chosen this time. Maps and zips from last time are cleared away. NEMESIS.data comes last: without it, NEMESIS does not install a folder that was left half made."""
     name = app_id() + '.zip'
     with tempfile.TemporaryDirectory() as work:
-        inspect(); bundle(Path(work, name), ids); OUT.mkdir(parents=True, exist_ok=True); shutil.copyfile(Path(work, name), OUT / name)
-    (OUT / 'NEMESIS.data').write_bytes(f'[nemesis]\nversion=1.0\ntype=install\npath={name}\n'.encode())
+        inspect(); bundle(Path(work, name), ids); OUT.mkdir(parents=True, exist_ok=True); (OUT / 'NEMESIS.data').unlink(missing_ok=True); put(Path(work, name), OUT / name)
+    clear(name, chosen)
     for f in chosen:
-        if not (OUT / f.name).exists() or not filecmp.cmp(f, OUT / f.name, shallow=False): shutil.copyfile(f, OUT / f.name)
+        if not (OUT / f.name).exists() or not filecmp.cmp(f, OUT / f.name, shallow=False): put(f, OUT / f.name)
+    (OUT / 'NEMESIS.data').write_bytes(f'[nemesis]\nversion=1.0\ntype=install\npath={name}\n'.encode())
+
+def clear(name, chosen):
     for f in OUT.glob('*.zip'):
         if f.name != name: f.unlink()                                    # from before the app ID was changed
     for f in OUT.glob('*.map'):
@@ -326,7 +339,7 @@ def build(*args):
     chosen = pick(words) if words else choose_maps() if not kind and choose_kind() else []
     lost = [r for r in chosen if not whole(file(r))]
     if offline and lost: raise Stop(f'{label(lost[0])} 지도가 없다. --offline을 빼거나 먼저 get {lost[0]["id"]}')
-    heavy(chosen); room(lost); [fetch(r) for r in lost]
+    heavy(chosen); room(lost, chosen); [fetch(r) for r in lost]
     apk(offline); lay([r['id'] for r in regions()], [file(r) for r in chosen])
     print(f"\n{app_name()} {version()}, 지도 {'포함' if chosen else '미포함'}\n  {OUT}")
     for f in sorted(OUT.iterdir()):
@@ -339,7 +352,7 @@ def main(args):
     if not command or {'-h', '--help'} & set(args): usage(); return 0 if not args or {'-h', '--help', 'help'} & set(args) else 2
     if command in (check, key) and args[1:]: usage(); return 2
     try: command(*args[1:]); return 0
-    except Stop as e: print(f'멈춤: {e}', file=sys.stderr); return 1
+    except (Stop, OSError) as e: print(f'멈춤: {e}', file=sys.stderr); return 1       # OSError: a full disk, a file that is in use
     except KeyboardInterrupt: print('\n그만둠', file=sys.stderr); return 130
 
 if __name__ == '__main__': sys.exit(main(sys.argv[1:]))

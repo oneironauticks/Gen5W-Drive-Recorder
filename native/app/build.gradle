@@ -11,7 +11,7 @@ tasks.register('shareCode', Sync) {
 // the colors of the map and the list of countries too
 // the license notices must be distributed with the app: assets/legal
 tasks.register('shareAssets', Sync) {
-    from("$shared/assets") { include 'map/*.xml', 'map/regions.json', 'map/borders.bin' }
+    from("$shared/assets") { include 'map/*.xml', 'map/regions.json', 'map/areas.json', 'map/borders.bin' }
     from('../..') { include 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses/*.txt'; into 'legal' }
     into new File(made, 'assets')
 }

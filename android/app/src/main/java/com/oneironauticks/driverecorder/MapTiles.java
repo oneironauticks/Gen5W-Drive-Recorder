@@ -7,6 +7,7 @@ import android.util.Log;
 import org.mapsforge.core.graphics.TileBitmap;
 import org.mapsforge.core.model.Tile;
 import org.mapsforge.map.android.graphics.AndroidGraphicFactory;
+import org.mapsforge.map.datastore.MultiMapDataStore;
 import org.mapsforge.map.layer.cache.TileCache;
 import org.mapsforge.map.layer.queue.Job;
 import org.mapsforge.map.layer.renderer.DatabaseRenderer;
@@ -22,11 +23,14 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadFactory;
@@ -53,56 +57,44 @@ public final class MapTiles {
     private final MapFiles files;
     private final Map<String, RenderThemeFuture> themes = new ConcurrentHashMap<>();
     private volatile DisplayModel display;
-    private final Map<String, Open> open = new HashMap<>();      // country/theme
-    private volatile Region preferred;
+    private final Map<String, Open> open = new HashMap<>();      // by theme
     private final AtomicInteger drawn = new AtomicInteger();
-    private volatile String[] packed;                                      // countries whose wide view has been drawn in advance
 
     private MapTiles(Application app) { this.app = app; cache = new File(app.getCacheDir(), "map"); files = new MapFiles(app); }
-
-    /** Which one to look at first where the maps of two countries overlap. */
-    void prefer(Region r) { preferred = r; }
 
     /** Swaps in the new, checked file and throws away the pictures drawn from the old map. */
     void replace(Region r, File fresh) throws IOException {
         using.writeLock().lock();
-        try {
-            synchronized (this) { for (String theme : new String[] { "dark", "light" }) { Open o = open.remove(r.id + "/" + theme); if (o != null) o.map.close(); } }
-            files.place(r, fresh);
-            wipe(new File(cache, r.id));
-        } finally { using.writeLock().unlock(); }
+        try { shut(); files.place(r, fresh); } finally { wipe(cache); using.writeLock().unlock(); }
     }
+    /** Deletes a map and everything unfinished of it. false if something is still there. */
+    boolean delete(String id) {
+        using.writeLock().lock();
+        try { shut(); return files.delete(id); } finally { wipe(cache); using.writeLock().unlock(); }
+    }
+    private synchronized void shut() { for (Open o : open.values()) o.map.close(); open.clear(); }
     private static void wipe(File f) { File[] all = f.listFiles(); if (all != null) for (File x : all) wipe(x); f.delete(); }
 
-    /** The map file here that contains this place. null if there is none. */
-    File fileAt(double lat, double lon) { Region r = regionAt(lat, lon); return r == null ? null : files.file(r); }
-
-    /** A map here that contains the middle of this tile. */
-    private Region regionOf(int z, int x, int y) {
-        double n = 1 << z, lon = (x + .5) / n * 360 - 180, lat = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / n))));
-        return regionAt(lat, lon);
+    /** Every map here that can be read, in both storages. */
+    List<File> maps() {
+        List<File> l = new ArrayList<>();
+        for (String id : new TreeSet<>(files.owned())) { Region r = Region.byId(app, id); File f = r == null ? null : files.file(r); if (f != null && Region.header(f) != null) l.add(f); }
+        return l;
     }
-    private Region regionAt(double lat, double lon) {
-        Region p = preferred, near = null;
-        if (p != null && p.has(lat, lon) && files.file(p).length() > 0) return p;
-        for (Region r : Region.all(app)) if (r.box(lat, lon) && files.file(r).length() > 0) {
-            if (r.has(lat, lon)) return r;
-            if (near == null || r == p) near = r;                 // A place that is in the file even though it is outside the border (sea, the edge of a wide view)
-        }
-        return near;
+    /** Those that contain this place or begin at most about 5 km away. */
+    List<File> near(double lat, double lon) {
+        List<File> l = new ArrayList<>();
+        for (Region r : Region.all(app)) if (r.box(lat, lon, .05) && files.file(r).length() > 0) l.add(files.file(r));
+        return l;
     }
+    /** Whether one of the maps here contains this place. */
+    boolean covers(double lat, double lon) { for (Region r : Region.all(app)) if (r.box(lat, lon) && files.file(r).length() > 0) return true; return false; }
 
-    /** One tile. At once if it is saved, otherwise drawn. null without a map. */
+    /** One tile. At once if it is saved, otherwise drawn. null where no map is. */
     public InputStream tile(String theme, int z, int x, int y) throws IOException {
         if (z < MIN_ZOOM || z > MAX_ZOOM || x < 0 || y < 0 || x >= 1 << z || y >= 1 << z || !(theme.equals("dark") || theme.equals("light"))) return null;
-        Region r = regionOf(z, x, y);
-        String name = theme + "/" + z + "/" + x + "-" + y + ".png";
-        if (packed == null) packed = app.getAssets().list("map/tiles");
-        // if this country's map is here, use only its pictures. This country is blank in a neighbor's pictures
-        for (String id : packed) if (r == null || id.equals(r.id)) try { return app.getAssets().open("map/tiles/" + id + "/" + name); } catch (IOException notPacked) { }
-        if (r == null) return null;
-        File f = new File(cache, r.id + "/" + name);
-        if (f.length() == 0) f = draw(r, theme, z, x, y, f);
+        File f = new File(cache, theme + "/" + z + "/" + x + "-" + y + ".png");
+        if (f.length() == 0) f = draw(theme, z, x, y, f);
         return f == null ? null : new FileInputStream(f);
     }
 
@@ -112,16 +104,16 @@ public final class MapTiles {
     /** a read lock while drawing, a write lock while swapping the map file */
     private final ReadWriteLock using = new ReentrantReadWriteLock();
 
-    private File draw(final Region region, final String theme, final int z, final int x, final int y, final File f) throws IOException {
+    private File draw(final String theme, final int z, final int x, final int y, final File f) throws IOException {
         return painters.get(f.getPath(), new Callable<File>() { @Override public File call() throws IOException {
             using.readLock().lock();
-            try { return f.length() > 0 ? f : paint(region, theme, new Tile(x, y, (byte) z, SIZE), f); }
+            try { return f.length() > 0 ? f : paint(theme, new Tile(x, y, (byte) z, SIZE), f); }
             finally { using.readLock().unlock(); }
         } });
     }
-    private File paint(Region region, String theme, Tile at, File f) throws IOException {
-        Open o = open(region, theme);
-        if (o == null) return null;
+    private File paint(String theme, Tile at, File f) throws IOException {
+        Open o = open(theme);
+        if (o == null || !o.map.supportsTile(at)) return null;
         long begin = System.nanoTime();
         // hasAlpha = true: draws in 32-bit color (otherwise 16-bit, and the colors come out wrong)
         TileBitmap b = o.renderer.executeJob(new RendererJob(at, o.map, themes.get(theme), display, 1.5f, true, false));
@@ -136,10 +128,10 @@ public final class MapTiles {
         return f;
     }
 
-    /** One per country and theme: the renderer remembers names that reach into the next tile, so sharing one would put names from the night map on the day map. Several threads may draw with the same one (the library is made for that) */
-    private static final class Open { MapFile map; DatabaseRenderer renderer; }
-    private synchronized Open open(Region r, String theme) {
-        Open o = open.get(r.id + "/" + theme);
+    /** One per theme, with all maps in it, so that a tile on a border shows both sides. The renderer remembers names that reach into the next tile, so sharing one would put names from the night map on the day map. Several threads may draw with the same one (the library is made for that) */
+    private static final class Open { MultiMapDataStore map; DatabaseRenderer renderer; }
+    private synchronized Open open(String theme) {
+        Open o = open.get(theme);
         if (o != null) return o;
         try {
             if (display == null) {
@@ -154,10 +146,13 @@ public final class MapTiles {
                 themes.put(theme, t);
             }
             o = new Open();
-            o.map = new MapFile(files.file(r));
-            o.renderer = new DatabaseRenderer(o.map, AndroidGraphicFactory.INSTANCE, new Drawn(new File(cache, r.id + "/" + theme)), null, true, true, null);
-            open.put(r.id + "/" + theme, o);
-            Log.i(TAG, "map opened");
+            o.map = new MultiMapDataStore(MultiMapDataStore.DataPolicy.RETURN_ALL);         // at a border the maps overlap a little. Drawn twice, it looks the same, and looking for doubles would take long
+            int n = 0;
+            for (File f : maps()) try { o.map.addMapDataStore(new MapFile(f), false, false); n++; } catch (RuntimeException e) { Log.w(TAG, "map not readable", e); }
+            if (n == 0) return null;
+            o.renderer = new DatabaseRenderer(o.map, AndroidGraphicFactory.INSTANCE, new Drawn(new File(cache, theme)), null, true, true, null);
+            open.put(theme, o);
+            Log.i(TAG, n + " maps opened");
             return o;
         } catch (RuntimeException e) { Log.w(TAG, "map not readable", e); return null; }
     }
@@ -165,10 +160,8 @@ public final class MapTiles {
     /** Deletes the tiles unused for the longest time first. */
     private void prune() {
         File[] all = new File[0];
-        String[] regions = cache.list();
-        if (regions == null) return;
-        for (String r : regions) for (String t : new String[] { "dark", "light" }) for (int z = MIN_ZOOM; z <= MAX_ZOOM; z++) {
-            File[] f = new File(cache, r + "/" + t + "/" + z).listFiles();
+        for (String t : new String[] { "dark", "light" }) for (int z = MIN_ZOOM; z <= MAX_ZOOM; z++) {
+            File[] f = new File(cache, t + "/" + z).listFiles();
             if (f != null) { int n = all.length; all = Arrays.copyOf(all, n + f.length); System.arraycopy(f, 0, all, n, f.length); }
         }
         if (all.length <= KEEP) return;
