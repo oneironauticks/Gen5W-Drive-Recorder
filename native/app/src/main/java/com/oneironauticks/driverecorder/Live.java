@@ -14,7 +14,7 @@ final class Live extends Trip {
     double lat, lon, alt = NONE;
     float dir = -1;
     /** Cluster speed and GPS speed (km/h). -1 if unknown */
-    int kmh = -1, gps = -1;
+    double kmh = -1, gps = -1;
     /** Power in use now, kW: drivetrain (negative with regen), climate, electronics, battery care. kw = their sum, NONE if unknown. Also comes while not recording */
     final double[] now = new double[4];
     double kw = NONE;
@@ -22,13 +22,15 @@ final class Live extends Trip {
     double charge = NONE;
 
     boolean on, parked;
+    /** The car's storage is full: the drive is only in memory for now */
+    boolean unsaved;
     /** A message shown for a moment (just saved). null if there is none */
     String note;
     private long made = -1;
 
     /** Takes in a signal. true if the route has to be fetched again: Recorder.ask("track", id), then merge */
     boolean take(String type, JSONObject o) {
-        if (type.equals("speed")) kmh = o.optInt("kmh", -1);
+        if (type.equals("speed")) kmh = o.optDouble("kmh", -1);
         else if (type.equals("power")) { JSONArray a = o.optJSONArray("now"); kw = a == null ? NONE : 0; if (a != null) for (int i = 0; i < 4; i++) kw += now[i] = a.optDouble(i, NONE); charge = o.optDouble("charge", NONE); }
         else if (type.equals("trip")) return trip(o);
         else if (type.equals("pos")) return pos(o);
@@ -39,7 +41,7 @@ final class Live extends Trip {
         on = o.optBoolean("on");
         long was = id;
         id = on ? o.optLong("id") : -1;
-        numbers(o); parked = o.optBoolean("parked"); sec = o.optDouble("sec", 0);
+        numbers(o); parked = o.optBoolean("parked"); unsaved = on && o.optBoolean("unsaved"); sec = o.optDouble("sec", 0);
         if (id == was) return false;
         empty(); made = -1;
         return on;
@@ -49,7 +51,7 @@ final class Live extends Trip {
         heard = true;
         fix = o.optBoolean("fix"); guess = o.optBoolean("guess");
         if (o.has("lat")) { lat = o.optDouble("lat") / 1e6; lon = o.optDouble("lon") / 1e6; placed = true; }
-        gps = fix ? (int) Math.round(o.optDouble("kmh", 0)) : -1; alt = o.optDouble("alt", NONE); dir = (float) o.optDouble("dir", -1);
+        gps = fix ? o.optDouble("kmh", 0) : -1; alt = o.optDouble("alt", NONE); dir = (float) o.optDouble("dir", -1);
         JSONArray path = o.optJSONArray("path");
         if (!on || path == null) return false;
         long now = o.optLong("made"); boolean missed = o.optBoolean("redo") || now - path.length() / 5 != made;       // the part driven while the screen was in the background is fetched from what was saved
@@ -69,5 +71,6 @@ final class Live extends Trip {
         empty();
         add(a, 0); add(later, 0);
     }
-    int speed() { return kmh >= 0 ? kmh : gps; }
+    /** In the unit on the screen */
+    int speed() { return kmh >= 0 ? Units.now.dial(kmh) : gps < 0 ? -1 : (int) Math.round(Units.now.speed(gps)); }
 }

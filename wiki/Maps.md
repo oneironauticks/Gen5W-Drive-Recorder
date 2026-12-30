@@ -14,7 +14,7 @@ The car has two storages for maps, and the app uses both:
 | `/data` | 1 GiB, shared by all apps | About 840 MB | 100 MB |
 | `/oem_data` | 1 GiB, shared with stock files and NEMESIS | About 530 MB | 200 MB |
 
-A new map goes to the storage with more room left. One map can't be split between the two. If neither has room, the app tells you how much to free up.
+A new map goes to the storage with more room left, unless you [choose one yourself](#choose-the-storage). One map can't be split between the two. If there is no room, the app tells you how much to free up.
 
 23 of the 401 maps are larger than 700 MB, for example Norway, England and California. They are in bold in the [map list](Map-list) and probably won't fit.
 
@@ -23,17 +23,40 @@ During an update the old map stays until the new one is ready, so the car needs 
 ## Manage and delete maps
 The Map screen shows how much is free on each storage. The purple part of the bar is maps, and the gray part is everything else. The app counts 1 MB as 1,000,000 bytes, so its numbers can be about 5% higher than in other tools.
 
-Press "Manage maps" to see every map in the car with its date, size and storage. "Here" marks the map for where you are now. You can update maps in this list, and delete the ones you don't need:
+Press "Manage maps" to see every map in the car with its date, size and storage. The map marked "Here" covers where you are now, and "New version" means there is an update. Press a map to open its page. There you can update it, [move it](#move-a-map) to the other storage or delete it. "More maps" lets you [download maps of other places](#download-maps-of-other-places).
 
-1. Press the maps you want to delete. The app shows how much space that frees up.
-2. Press "Delete", then press it again to confirm.
+To delete a map:
+
+1. Under "Manage maps", press the map.
+2. Press "Delete". The app shows how much space that frees up.
+3. Press "Delete" again to confirm, or "Cancel" to keep the map.
 
 - Deleting a map doesn't delete your recordings.
 - A deleted map doesn't download again by itself. Press "Get map" if you want it back.
-- "Unfinished" is a download that stopped partway. You can delete it like a map.
-- You can't delete a map while it is downloading.
+- "Unfinished" is a download that stopped partway. You can delete it the same way.
+- You can't delete a map while it is being downloaded, copied or moved.
 
 If you have several maps, the app shows them all together, even if they are on different storages.
+
+## Choose the storage
+Under "Manage maps", "New maps go to" sets where the next map is stored:
+
+- "Auto" uses the storage with more room left. This is the default.
+- "/data" or "/oem_data" always uses that one, for Wi-Fi downloads and for maps from USB. "Up to" shows the size of the largest map that still fits.
+
+If the storage you chose is full, the app doesn't switch by itself. When the map fits on the other storage, a button such as "Use /data" appears on the Map screen. It stores only that map there, and your choice stays the same.
+
+An installation from USB with NEMESIS follows your choice too. It can't ask, so it skips a map that doesn't fit. Make room, then copy the map from USB in the app.
+
+## Move a map
+1. Under "Manage maps", press the map.
+2. Press "Move to /data" or "Move to /oem_data". The button shows the storage the map will go to.
+
+- The app copies the map, compares the copy with the original, and then deletes the original. If the power goes off in between, the map is still there.
+- The other storage needs room for the whole map. If it's too full, you can't press the button, and it shows how much space is missing. The app keeps some space free for the car, so this can happen even if the map is smaller than the free space. You don't need Wi-Fi.
+- While one map is being moved, you can't move, update or download another.
+
+If a car has only one usable storage, "New maps go to" and the move button don't appear.
 
 ## Download in the car
 1. Connect the car to Wi-Fi.
@@ -41,7 +64,29 @@ If you have several maps, the app shows them all together, even if they are on d
 
 The first map downloads by itself if only one map covers your location and the Wi-Fi isn't a phone hotspot. If it might be a hotspot, the app tells you how much data the map will use. When a download over a hotspot is interrupted, it waits until you press "Resume download".
 
-The app only offers the map for where you are now. To add another place ahead of time, use USB.
+## Download maps of other places
+You can pick maps for a trip ahead of time, several at once.
+
+1. On the Map screen, press "Manage maps", then "More maps".
+2. Press a region, such as "Europe". Large countries, such as the US, Germany and Japan, open once more and list their states or regions.
+3. Tick the maps you want. What you ticked stays when you go back and open another region.
+4. Press "Download". The maps download one after another in the order you ticked them.
+
+- The place you are in now comes first and is marked "Here". Inside a large country you are in, the other states follow from the nearest to the farthest. Everything else is sorted by name.
+- The bottom line shows how many maps you ticked, their total size and whether they fit. "No room" marks a map that is larger than the space left.
+- New maps go to the storage you set under [New maps go to](#choose-the-storage).
+- You need Wi-Fi to press "Download". On a phone hotspot the maps use your phone's data.
+
+"Manage maps" shows the progress, with the maps still to come marked "In the queue". You can leave the screen or close the app while they download.
+
+- "Pause" stops after what has been downloaded so far, and "Resume" carries on from there.
+- To take a map off the list, press it and then "Do not download".
+- If Wi-Fi drops, even for a few seconds, the list is kept. On normal Wi-Fi the download carries on by itself when the connection is back. On a phone hotspot it waits until you press "Resume".
+- The list is also kept when the car is turned off. The download carries on after you open the app again.
+- If the power goes off while a map is being written, the app goes back to the last part it knows is safe and downloads the rest again.
+- If the storage fills up partway, the download stops and the app shows how much space is missing. Make room and press "Resume".
+
+This screen hasn't been tested in a car yet.
 
 ## Install from USB
 To get a map file, click its size in the [map list](Map-list). The map of South Korea is also in the [latest release](../releases/latest).
@@ -51,6 +96,7 @@ Put the map files at the top level of the USB drive, next to `NEMESIS.data` and 
 - Keep the original file names, such as `south-korea.map`. The only exception is the US state of Georgia. Its file has the same name as the country's, so rename it to `us-georgia.map`.
 - Maps that are already in the car stay as they are.
 - Maps are copied in order of file name. If one doesn't fit, it is skipped and the app is installed anyway.
+- If a map file was cut off, for example because the USB drive was pulled out too early on the computer, the app deletes it when it opens. Copy the file to the USB drive again and reinstall.
 
 You can also add a map later. Plug in a USB drive that has the map for where you are, and press "Copy from USB" on the Map screen. This button hasn't been tested in a car yet.
 

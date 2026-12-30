@@ -10,27 +10,31 @@ Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly o
 
 ### Drive
 - Draws your route on the map, colored by speed.
-- Shows distance, time, average and top speed, efficiency and altitude. The efficiency is the same number you see on the instrument cluster.
+- Shows distance, time, average and top speed, efficiency and altitude.
 - Shows how much power the car is using right now, split into drive, climate, devices and battery care. While the car is charging, it shows the charging power.
-- Starts recording when you drive off, and ends the drive once you have been parked for more than 10 minutes. If you would rather do this yourself, turn off Auto start.
+- Starts recording when you shift out of P and stops when you turn the car off. If you would rather start it yourself, turn off Auto start.
+- Counts efficiency like the instrument cluster, including the energy used while you wait in P. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. To leave out the energy used in P, turn off Include idling.
+- Uses the efficiency unit set in the car: km/kWh, kWh/100km or mi/kWh. With mi/kWh, you see miles, mph and feet.
 - Keeps drawing your route in tunnels where GPS drops out, using the car's speed and the roads on the map.
+
+The details are in [Recording and efficiency](../../wiki/Recording-and-efficiency).
 
 ### History
 ![History](docs/pictures/history-en.png)
 
-Open any past drive to see its route, efficiency, energy use and altitude graph. You can select several drives and delete them together.
+Open any past drive to see its route, efficiency, energy use and altitude graph. Above the efficiency it says From cluster if the number came from the instrument cluster, and From app if the app worked it out. You can select several drives and delete them together.
 
-To send a drive to your phone, connect the phone to the car's hotspot and scan the QR code on the screen. You get a photo (JPG) or a GPX file, and you can hide the 500 m around the start and the end.
+To send a drive to your phone, connect the phone to the car's hotspot and scan the QR code on the screen. You get a photo (JPG) or a GPX file. You can leave out everything within 500 m of the start and the end, even where you pass them again on the way.
 
 ### Efficiency
 ![Efficiency](docs/pictures/efficiency-en.png)
 
-See how your efficiency over the last week, month or year compares with the period before it. Tap the graph to see the numbers for that day.
+See how your efficiency over the last week, month or year compares with the period before it. Tap the graph to see the numbers for one day, or for one month in the year view.
 
 ### Map
 ![Map](docs/pictures/map-en.png)
 
-The app uses OpenStreetMap maps stored in the car, so you don't need internet while driving. There are maps for 401 regions around the world. You can add them over Wi-Fi or from USB, and the app tells you when a newer version is out. It also shows how much storage is left and lets you delete maps you no longer need.
+The app uses OpenStreetMap maps stored in the car, so you don't need internet while driving. There are maps for 401 regions around the world. You can add them over Wi-Fi or from USB, and the app tells you when a newer version is out. It also shows how much storage is left, and lets you choose where maps are stored, move them, and delete the ones you no longer need.
 
 You can view the map north up, heading up or in 3D, and zoom in to a 5 m scale. Drives are recorded even where you have no map.
 
@@ -60,7 +64,7 @@ The app is marked as compatible only with the head units in this table. On any o
 2. Copy the files to the top level of the USB drive. **Don't unzip the zip file.**
 3. Plug the USB drive into the car and install with NEMESIS. In the app list, it is called "Gen5W Drive Recorder".
 
-You can also download maps in the app over Wi-Fi. To install the map of another place from USB, copy its map file next to the other files. The [Maps](../../wiki/Maps) page explains how to get map files and how much fits in the car.
+You can also download maps in the app over Wi-Fi, for where you are or for any other region. To install the map of another place from USB, copy its map file next to the other files. The [Maps](../../wiki/Maps) page explains how to get map files and how much fits in the car.
 
 Updating keeps your recordings and maps. **Uninstalling the app also deletes your recordings and the maps stored in it.**
 
@@ -83,6 +87,7 @@ If you haven't used this computer for building before, start with [Setting up yo
 
 ## Documentation
 You can find the details in the [wiki](../../wiki/Home).
+- Recording: [Recording and efficiency](../../wiki/Recording-and-efficiency)
 - Maps: [Maps](../../wiki/Maps), [Map list](../../wiki/Map-list)
 - Building: [Setting up your computer](../../wiki/Setting-up-your-computer), [Building](../../wiki/Building), [Signing key](../../wiki/Signing-key), [Packaging for NEMESIS](../../wiki/Packaging-for-NEMESIS)
 
@@ -97,3 +102,6 @@ You can find the details in the [wiki](../../wiki/Home).
 
 ## License
 The app's own code is under the [MIT License](LICENSE). The libraries, font and map data keep their own licenses. [Third-party notices](THIRD_PARTY_NOTICES.md) lists all of them with their copyright and license texts. In the car, press "Open-source licenses" on the Map screen to read the same texts.
+
+## Disclaimer
+Gen5W Drive Recorder is an unofficial app, made by an individual and shared for free. It adds software that didn't come with your car, so please take a careful look first, and decide for yourself whether to install it. If anything goes wrong while you install or use it, the responsibility is yours.

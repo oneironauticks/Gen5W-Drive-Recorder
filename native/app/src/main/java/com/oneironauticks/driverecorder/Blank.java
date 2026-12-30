@@ -7,7 +7,7 @@ import android.graphics.Shader;
 
 /** Background of screens that cover the whole map. Used as it is, it shows one line of text: valet mode is on, there are no saved drives, or the country is unknown. A folded menu must be possible to unfold here too */
 class Blank extends Hud {
-    String text = ""; float left = DOCK, right = EDGE; boolean foldL, fixed, maps;       // right = width covered on the right, maps = there are maps to manage
+    String text = ""; float left = DOCK, right = EDGE; boolean foldL, fixed, maps;       // right = width covered on the right, maps = with the button for managing maps
     Blank(Skin s, Live v) { super(s, v); }
     @Override void paint(Canvas c) {
         back(c); s.center(c, text, (left + w - right) / 2, h / 2 + 9, 26, Skin.PLAIN, s.line1);

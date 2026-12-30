@@ -45,7 +45,7 @@ class Land extends VectorTileLoader {
     @Override public synchronized void interrupt() { if (!busy) super.interrupt(); }
     @Override public boolean loadTile(MapTile t) {
         synchronized (this) { busy = true; interrupted(); }                // also clears one that came in just before the read
-        have.clear();
+        have.clear(); seas.clear(); lands.clear();        // a tile that was given up halfway may have left some
         try { return super.loadTile(t); } finally { synchronized (this) { busy = false; } }
     }
 

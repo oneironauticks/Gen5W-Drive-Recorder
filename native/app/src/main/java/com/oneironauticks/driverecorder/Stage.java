@@ -49,7 +49,7 @@ public abstract class Stage extends Activity implements Recorder.Listener, Deck.
         super.onCreate(b);
         getWindow().setFormat(PixelFormat.TRANSLUCENT);       // so that the window does not flicker when the surface of the map (SurfaceView) comes in
         RecorderService.start(this);
-        recorder = Recorder.get(this); prefs = getSharedPreferences("web", MODE_PRIVATE); mood = new StockNight(this);
+        recorder = Recorder.get(this); prefs = getSharedPreferences("web", MODE_PRIVATE); mood = new StockNight(this); Units.now = Units.of(saved("unit", 0, 0, 3));
         worker = new HandlerThread("back-work"); worker.start(); back = new Handler(worker.getLooper());
         Ground.prepare();
         map = new MapView(this);
@@ -63,7 +63,7 @@ public abstract class Stage extends Activity implements Recorder.Listener, Deck.
             @Override public void opened() { if (maps != null) maps.ask("mapLook", ""); }       // a deleted map has given its space back only now
         });
         sender = new Sender(this, ui, new Runnable() { @Override public void run() { deck.leave(); } }, new Runnable() { @Override public void run() { deck.share.taken(); } });
-        deck = new Deck(ground, this, s, saved("zoom", 17, Ground.MIN, Ground.MAX), saved("view", Ground.DEEP, 0, 2), prefs.getString("fold", ""), recorder.auto(), saved("trend", Slots.WEEK, 0, 2));
+        deck = new Deck(ground, this, s, saved("zoom", 17, Ground.MIN, Ground.MAX), saved("view", Ground.DEEP, 0, 2), prefs.getString("fold", ""), recorder.auto(), saved("trend", Slots.WEEK, 0, 2)); deck.tools.idle = recorder.idling();
         root = new FrameLayout(this) { @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); Log.i(TAG, "window " + w + " x " + h); if (w > 0 && h > 0) deck.size(w, h); } };
         root.addView(map); Card[] c = new Card[deck.all.length]; for (int i = 0; i < c.length; i++) root.addView(c[i] = new Card(this, deck.all[i], deck.all[i] != deck.tools && deck.all[i] != deck.speed && deck.all[i] != deck.power)); cards = c;
         look(s);
@@ -145,6 +145,7 @@ public abstract class Stage extends Activity implements Recorder.Listener, Deck.
 
     // ---- from the screens (Deck) ----
     @Override public void map(String what, String arg) { ready.run(); if (maps != null) maps.ask(what, arg); }
+    @Override public World world() { return new World(getApplication()); }
     @Override public void redraw(Hud h) { for (Card c : cards) if (h == null || c.hud == h) c.invalidate(); }
     @Override public void work(final Runnable heavy, final Runnable then) { back.post(new Runnable() { @Override public void run() { heavy.run(); if (then != null) ui.post(then); } }); }
     private volatile int calm = Process.THREAD_PRIORITY_DEFAULT;

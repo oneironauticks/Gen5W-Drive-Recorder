@@ -32,6 +32,8 @@ final class Deck {
         Share.Way way();
         /** download, stop, choose a country: MapUpdate.ask */
         void map(String what, String arg);
+        /** The list of all maps. Reads files the first time, so not on the main thread */
+        World world();
     }
     abstract static class Answer<T> {
         /** Unpacks the answer. On the recorder thread */
@@ -43,7 +45,7 @@ final class Deck {
     static long now() { return fixed > 0 ? fixed : System.currentTimeMillis(); }
 
     final Live v = new Live();
-    final Hud.Speed speed; final Hud.Numbers numbers; final Hud.Power power; final Hud.Tools tools; final Rail rail; final Trips list; final Trend trend; final Blank blank; final Share share; final Legal legal; final Shelf shelf; final Depot depot; final Shelf.Offer offer;
+    final Hud.Speed speed; final Hud.Numbers numbers; final Hud.Power power; final Hud.Tools tools; final Rail rail; final Trips list; final Trend trend; final Blank blank; final Share share; final Legal legal; final Shelf shelf; final Depot depot; final Order order; final Shelf.Offer offer;
     /** from the bottom up */
     final Hud[] all;
     int page;
@@ -58,8 +60,8 @@ final class Deck {
 
     Deck(Ground g, final Host host, Skin s, int zoom, int mode, String folded, boolean auto, int period) {
         ground = g; this.host = host; foldL = folded.contains("l"); foldR = folded.contains("r");
-        speed = new Hud.Speed(s, v); numbers = new Hud.Numbers(s, v, host); power = new Hud.Power(s, v); tools = new Hud.Tools(s, v); rail = new Rail(s, v); list = new Trips(s, v); trend = new Trend(s, v, host); blank = new Blank(s, v); share = new Share(s, v, host); legal = new Legal(s, v, host); shelf = new Shelf(s, v); depot = new Depot(s, v); offer = new Shelf.Offer(s, v);
-        all = new Hud[] { blank, trend, share, legal, tools, speed, offer, shelf, depot, numbers, power, list, rail };
+        speed = new Hud.Speed(s, v); numbers = new Hud.Numbers(s, v, host); power = new Hud.Power(s, v); tools = new Hud.Tools(s, v); rail = new Rail(s, v); list = new Trips(s, v); trend = new Trend(s, v, host); blank = new Blank(s, v); share = new Share(s, v, host); legal = new Legal(s, v, host); shelf = new Shelf(s, v); depot = new Depot(s, v); order = new Order(s, v); offer = new Shelf.Offer(s, v);
+        all = new Hud[] { blank, trend, share, legal, tools, speed, offer, shelf, depot, order, numbers, power, list, rail };
         tools.mode = mode; tools.map = false; rail.auto = numbers.auto = auto; trend.period = period;
         g.zoom(zoom); g.mode(mode);
         changed();
@@ -78,7 +80,7 @@ final class Deck {
         float left = foldL ? Hud.EDGE : listed ? Hud.LIST : Hud.DOCK, edge = Hud.edge(w), right = chart ? Shelf.wide(w) + 12 + edge : foldR ? Hud.EDGE : panel + 12 + edge;
         rail.place(!foldL || page == TREND, Hud.EDGE, Hud.EDGE, 112, tall); rail.page = page;
         list.place(listed, Hud.DOCK, Hud.EDGE, 312, tall);
-        blank.place(none, 0, 0, w, h); blank.left = foldL ? Hud.EDGE : Hud.DOCK; blank.foldL = foldL; blank.fixed = chart; blank.right = chart && depot.open ? right : Hud.EDGE; blank.maps = chart && !depot.open && atlas != null && atlas.held.length > 0; if (none) blank.text = why();
+        blank.place(none, 0, 0, w, h); blank.left = foldL ? Hud.EDGE : Hud.DOCK; blank.foldL = foldL; blank.fixed = chart; blank.right = chart && depot.open ? right : Hud.EDGE; blank.maps = chart && !depot.open && atlas != null; if (none) blank.text = why();
         trend.place(page == TREND, 0, 0, w, h); share.place(share.t != null, 0, 0, w, h); share.left = left; legal.place(legal.open(), 0, 0, w, h); legal.left = left; legal.fit();
         tools.place(map && !over, 0, 0, w, h); tools.left = left; tools.right = right; tools.foldL = foldL; tools.foldR = foldR; tools.past = page == PAST; tools.chart = chart; tools.brief = swap() && !more && list.marked == null ? list.picked : null;
         numbers.place(map && !over && !foldR && !chart, w - panel - edge, Hud.EDGE, panel, tall);
@@ -93,7 +95,7 @@ final class Deck {
     private boolean none() { return page == PAST ? v.valetOn || list.picked == null : page == MAP && (atlas == null || !atlas.known()); }
     private String why() {
         if (page == PAST) return v.valetOn ? Words.say("발레 모드에서는 지난 기록을 표시하지 않습니다", "Past drives are hidden in valet mode") : list.all == null ? "" : Words.say("아직 저장된 주행이 없습니다", "No saved drives yet");
-        return atlas == null ? Words.say("지도 정보를 읽는 중", "Reading map information") : atlas.problem.isEmpty() ? Words.say("위치를 잡으면 이 나라의 지도를 보여 드립니다", "The map for your country appears once your position is known") : Words.say("이곳의 지도는 아직 준비되지 않았습니다. 주행은 지도 없이 기록됩니다", "There is no map for this area. Drives are recorded without one");
+        return atlas == null ? Words.say("지도 정보를 읽는 중", "Reading map information") : atlas.problem.isEmpty() ? Words.say("현재 위치를 찾으면 이 지역의 지도가 나옵니다", "The map for this area appears once the app finds your location") : Words.say("이 지역은 아직 지도가 없습니다. 주행은 지도 없이도 기록됩니다", "There is no map for this area. Your drives are still recorded");
     }
 
     // ---- managing maps ----
@@ -101,12 +103,12 @@ final class Deck {
     private boolean maps() {
         boolean chart = page == MAP && !legal.open(), ask = page == DRIVE && share.t == null && !v.valetOn && v.fix && Shelf.Offer.wanted(atlas); float was = shelf.h + (shelf.on ? 10000 : 0) + (offer.on ? 20000 : 0) + offer.w * 7 + offer.h * 13;
         int wide = Shelf.wide(w); boolean kept = chart && depot.open && atlas != null; if (chart) chart = !none() && !kept;
-        shelf.place(chart, w - wide - Hud.edge(w), Hud.EDGE, wide, chart ? shelf.lay(atlas, wide, h - 2 * Hud.EDGE) : shelf.h); depot.place(kept, w - wide - Hud.edge(w), Hud.EDGE, wide, h - 2 * Hud.EDGE); if (kept) depot.lay(atlas);
+        shelf.place(chart, w - wide - Hud.edge(w), Hud.EDGE, wide, chart ? shelf.lay(atlas, wide, h - 2 * Hud.EDGE) : shelf.h); for (Hud x : new Hud[] { depot, order }) x.place(kept && order.open == (x == order), w - wide - Hud.edge(w), Hud.EDGE, wide, h - 2 * Hud.EDGE); if (kept) { depot.lay(atlas); order.lay(atlas); }
         float[] box = ask ? offer.lay(atlas, w - tools.left - tools.right - 190) : new float[] { offer.w, offer.h }; offer.place(ask, tools.left, h - (tools.tight() ? 160 : 88) - box[1], box[0], box[1]);
         boolean told = ask || page == MAP; if (told != tools.told) { tools.told = told; host.redraw(tools); }
         return was != shelf.h + (shelf.on ? 10000 : 0) + (offer.on ? 20000 : 0) + offer.w * 7 + offer.h * 13;
     }
-    private void remap() { if (maps()) host.arrange(); if (shelf.on) host.redraw(shelf); if (depot.on) host.redraw(depot); if (offer.on) host.redraw(offer); }
+    private void remap() { if (maps()) host.arrange(); if (shelf.on) host.redraw(shelf); if (depot.on) host.redraw(depot); if (order.on) host.redraw(order); if (offer.on) host.redraw(offer); }
     /** The state of the maps came in. During a download it comes once per 1 second: only visible panels are drawn again */
     void atlas(Atlas m) {
         boolean was = none(); atlas = m;
@@ -115,8 +117,17 @@ final class Deck {
         stand();
     }
     /** while the position is unknown, show the middle of this country */
-    private void stand() { if (page == MAP && !v.placed && !none() && atlas.placed && !stood.equals(atlas.here.id)) { stood = atlas.here.id; ground.stand(atlas.lat, atlas.lon); } }
+    private void stand() { if (page == MAP && !v.placed && !none() && atlas.placed && !atlas.away && !stood.equals(atlas.here.id)) { stood = atlas.here.id; ground.stand(atlas.lat, atlas.lon); } }
     private String stood = "";
+    /** The car shows its efficiency in another unit: every number changes, and the scale and the speed colors with it */
+    private void units(Units u) {
+        if (u == Units.now) return;
+        Units.now = u; Trip t = numbers.past;
+        ground.path(v.la, v.lo, v.v, v.n, true); if (t != null) ground.past(t.la, t.lo, t.v, t.n);
+        if (share.t != null) { t = share.t; share.shut(); share.open(t); }
+        if (page == TREND) count();
+        layout();
+    }
     /** The language of the car changed */
     void speak() { layout(); }
 
@@ -137,6 +148,7 @@ final class Deck {
     // ---- signals from the recorder ----
     void signal(String type, JSONObject o, long now) {
         if (type.equals("trips")) { stale = true; if (page != DRIVE) fresh(); return; }
+        if (type.equals("unit")) { units(Units.of(o.optInt("unit"))); return; }
         boolean wasOn = v.on, wasFix = v.fix; long was = v.id; int n = v.n;
         boolean again = v.take(type, o);
         if (type.equals("trip")) {
@@ -176,7 +188,8 @@ final class Deck {
         stale = false;
         host.ask("trips", String.valueOf(limit), new Answer<Trips.Book>() { @Override Trips.Book read(String t) { return Trips.Book.read(t); } @Override void got(Trips.Book b) {
             if (b.all == null) { stale = true; if (list.all != null) return; b.all = new Trip[0]; }       // if it could not be read, keep the list on the screen and read again the next time this screen is opened
-            List<Trip> a = new ArrayList<>(); for (Trip t : b.all) if (!going.containsKey(t.id)) a.add(list.picked != null && t.id == list.picked.id ? list.picked : t);       // a finished drive does not change. A route already received is not read again
+            Trip on = list.picked; List<Trip> a = new ArrayList<>(); for (Trip t : b.all) if (!going.containsKey(t.id)) a.add(on != null && t.id == on.id ? on : t);       // a route already received is not read again
+            for (Trip t : b.all) if (on != null && t.id == on.id && t.car && !on.car) { on.car = on.idle = true; on.used = t.used; host.redraw(numbers); host.redraw(tools); }       // the only thing that changes in a finished drive: the number of the cluster has come
             list.count = b.count - going.size(); list.bytes = b.bytes; fill(a);
         } });
         host.ask("usage", String.valueOf(now() - 740L * 86400000), new Answer<List<Slots.Use>>() { @Override List<Slots.Use> read(String t) { return Slots.uses(t); } @Override void got(List<Slots.Use> u) { trend.uses = u; if (page == TREND) count(); } });        // the past two years: the year view and the twelve months before it
@@ -234,7 +247,7 @@ final class Deck {
     private void unmark() { list.marked = null; tools.marks = -1; tools.sure = false; }
     private void go(int to) {
         if (to == page && share.t == null && !legal.open() && !depot.open) return;
-        page = to; more = chose = false; share.shut(); legal.shut(); depot.shut(); fresh();
+        page = to; more = chose = false; share.shut(); legal.shut(); depot.shut(); order.clear(); fresh();
         if (to == TREND) { unmark(); layout(); count(); }          // the graph is worked out for its width after the layout is set
         else show(list.picked != null || list.all == null || list.all.length == 0 ? list.picked : list.all[0]);
         if (to == MAP) { stood = ""; stand(); host.map("mapLook", ""); }          // MapUpdate ignores words it does not know. If it is not ready yet because the app is opening, this gets it ready
@@ -243,14 +256,16 @@ final class Deck {
     // ---- presses ----
     /** The back button. false if there is nothing to do: the app goes to the background */
     boolean back() {
-        if (share.t != null || legal.open()) press("close"); else if (depot.open) press(depot.marked.isEmpty() ? "close" : "keep"); else if (list.marked != null) press("cancel"); else if (more) press("foldr"); else if (page != DRIVE) go(DRIVE); else return false;
+        if (share.t != null || legal.open()) press("close"); else if (order.open) press("up"); else if (depot.open) press(depot.sure ? "keep" : depot.one != null ? "up" : "close"); else if (list.marked != null) press("cancel"); else if (more) press("foldr"); else if (page != DRIVE) go(DRIVE); else return false;
         return true;
     }
     /** The app was left, or the share has been open for long */
     void leave() { if (share.t != null) press("close"); }
     void press(String name) {
         if (name.startsWith("map")) { int k = name.indexOf(':'); host.map(k < 0 ? name : name.substring(0, k), k < 0 ? "" : name.substring(k + 1)); return; }
-        if (name.startsWith("pick:")) { depot.pick(name.substring(5)); host.redraw(depot); return; }
+        if (name.startsWith("open:")) { depot.pick(name.substring(5)); host.map("mapLook", ""); host.redraw(depot); return; }
+        if (name.startsWith("area:")) { order.enter(name.substring(5)); host.redraw(order); return; }
+        if (name.startsWith("tick:")) { order.tick(name.substring(5)); host.redraw(order); return; }
         int number = name.charAt(name.length() - 1) - '0';
         if (name.startsWith("tab")) { go(number); return; }
         if (name.startsWith("row")) {
@@ -258,6 +273,7 @@ final class Deck {
             Set<Long> m = new HashSet<>(list.marked); if (!m.remove(t.id)) m.add(t.id); mark(m); return;
         }
         if (name.startsWith("period")) { host.save("trend", String.valueOf(number)); trend.choose(number, now()); host.redraw(trend); return; }
+        if (name.startsWith("into")) { host.map("mapInto", number == 0 ? "" : atlas.storages[number - 1].name); return; }
         if (name.startsWith("kind")) { share.kind(number); return; }
         if (name.startsWith("text")) { legal.show(number); host.redraw(legal); return; }
         switch (name) {
@@ -269,6 +285,7 @@ final class Deck {
                 if (name.equals("foldl")) foldL = !foldL; else foldR = !foldR; host.save("fold", (foldL ? "l" : "") + (foldR ? "r" : "")); layout(); break;
             case "trip": { final boolean stop = v.on; host.ask(stop ? "stopTrip" : "startTrip", "", new Answer<String>() { @Override String read(String t) { return t; } @Override void got(String t) { if (stop && t.equals("1")) { v.note = Words.say("지난 기록에 저장했습니다", "Saved to History"); noted = 0; tell(speed); } } }); break; }
             case "auto": rail.auto = numbers.auto = !rail.auto; host.save("auto", rail.auto ? "1" : "0"); host.redraw(rail); live(); break;
+            case "idle": tools.idle = !tools.idle; host.save("idle", tools.idle ? "1" : "0"); break;
             case "trash": mark(new HashSet<>(Collections.singleton(list.picked.id))); return;                // starting with the one on the screen. More can be chosen in the list
             case "cancel": if (tools.sure) { tools.sure = false; break; } mark(null); return;
             case "every": { Set<Long> m = new HashSet<>(); if (!tools.every) for (Trip t : list.all) m.add(t.id); mark(m); return; }
@@ -278,12 +295,17 @@ final class Deck {
             case "legal": legal.show(0); layout(); return;
             case "close": if (share.t == null && !legal.open()) depot.shut(); share.shut(); legal.shut(); layout(); return;
             case "store": if (page != MAP) go(MAP); depot.show(); layout(); host.map("mapLook", ""); return;
-            case "keep": if (depot.sure) { depot.sure = false; depot.lay(atlas); } else depot.clear(); host.redraw(depot); return;
+            case "up": if (order.open) { if (order.up()) { host.redraw(order); return; } order.shut(); layout(); return; } depot.list(); host.redraw(depot); return;
+            case "order": {
+                order.show(); layout(); if (order.world != null) return;
+                final World[] read = { null }; host.soon(new Runnable() { @Override public void run() { read[0] = host.world(); } }, new Runnable() { @Override public void run() { order.world = read[0]; remap(); } }); return;
+            }
+            case "get": host.map("mapGets", order.take()); layout(); return;
+            case "keep": depot.sure = false; host.redraw(depot); return;
             case "erase":
-                if (!depot.sure) { depot.sure = true; asked = System.nanoTime() / 1000000; depot.lay(atlas); host.redraw(depot); return; }
+                if (!depot.sure) { depot.sure = true; asked = System.nanoTime() / 1000000; host.redraw(depot); return; }
                 if (!calm()) return;
-                StringBuilder ids = new StringBuilder(); for (String id : depot.marked) ids.append(ids.length() > 0 ? "," : "").append(id);
-                depot.clear(); host.map("mapDelete", ids.toString()); host.redraw(depot); return;
+                String id = depot.one; depot.list(); host.map("mapDelete", id); host.redraw(depot); return;
             case "cover": share.cover(); return;
             case "again": share.start(); return;
             default: return;

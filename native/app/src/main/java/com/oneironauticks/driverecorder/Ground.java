@@ -77,7 +77,7 @@ final class Ground {
             if (n > bands.length) { int room = n * 3 / 2 + 256; xy = java.util.Arrays.copyOf(xy, 2 * room); bands = java.util.Arrays.copyOf(bands, room); }
             for (int i = count; i < n; i++) {
                 double s = Math.sin(Math.toRadians(lat[i] / 1e6)), px = lon[i] / 360e6 + 0.5, py = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
-                xy[2 * i] = px; xy[2 * i + 1] = py; bands[i] = Math.max(0, Math.min(4, (int) (kmh[i] / 30)));
+                xy[2 * i] = px; xy[2 * i + 1] = py; bands[i] = Units.now.band(kmh[i]);
                 west = Math.min(west, px); east = Math.max(east, px); north = Math.min(north, py); south = Math.max(south, py);
             }
             count = n;
@@ -266,8 +266,7 @@ final class Ground {
     /** The scale bar: { distance (m), length (px) } */
     double[] ruler() {
         double metre = Tile.SIZE * Math.pow(2, z) * Math.cosh(Math.PI * (1 - 2 * map.getMapPosition().y)) / 40075017;
-        for (int n : new int[] { 200000, 100000, 50000, 20000, 10000, 5000, 3000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5 }) if (n * metre <= 155) return new double[] { n, n * metre };
-        return new double[] { 5, 5 * metre };
+        double n = Units.now.ruler(metre, 155); return new double[] { n, n * metre };
     }
 
     // ---- moving ----

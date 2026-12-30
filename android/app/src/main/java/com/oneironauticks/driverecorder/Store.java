@@ -41,18 +41,17 @@ final class Store extends SQLiteOpenHelper {
     @Override public void onUpgrade(SQLiteDatabase d, int a, int b) { }
 
     long begin(long start) {
+        closeAll();              // only one is being recorded. One whose end could not be written (storage full) may still be open
         ContentValues v = new ContentValues();
         v.put("start", start); v.put("stop", start); v.put("open", 1);
         return getWritableDatabase().insertOrThrow("trip", null, v);
     }
 
-    /** The car's clock was set: move the start time as well */
-    void start(long id, long start) { ContentValues v = new ContentValues(); v.put("start", start); getWritableDatabase().update("trip", v, "id=" + id, null); }
-
-    /** Writes the collected points together with the statistics so far. Only the statistics if points is empty. */
-    void save(long id, long stop, boolean open, boolean gear, double driving, TripMeter m, EnergyMeter e, int[] points, int count) {
+    private static final int BLOCK = 1000 * POINT;        // one row can only be read back up to about 2 MB
+    /** Writes the collected points together with the statistics so far. Only the statistics if points is empty. The start time changes when the car's clock is set. */
+    void save(long id, long start, long stop, boolean open, boolean gear, double driving, TripMeter m, EnergyMeter e, int[] points, int count) {
         ContentValues v = new ContentValues();
-        v.put("stop", stop); v.put("open", open ? 1 : 0); v.put("gear", gear ? 1 : 0); v.put("method", e.by);
+        v.put("start", start); v.put("stop", stop); v.put("open", open ? 1 : 0); v.put("gear", gear ? 1 : 0); v.put("method", e.by);
         double[] x = { m.distance, m.moving, m.maxSpeed, m.climbed, m.descended, m.minAlt, m.maxAlt, m.gAccel, m.gBrake, m.gLeft, m.gRight, m.gMax,
                 driving, e.used, e.total, e.motor, e.regen, e.climate, e.elec, e.battery, e.remain0, e.remain, e.soc0, e.soc };
         for (int i = 0; i < x.length; i++) if (Double.isNaN(x[i])) v.putNull(METER[i]); else v.put(METER[i], x[i]);
@@ -60,9 +59,9 @@ final class Store extends SQLiteOpenHelper {
         d.beginTransaction();
         try {
             d.update("trip", v, "id=" + id, null);
-            if (count > 0) {
-                ByteBuffer b = ByteBuffer.allocate(count * 4);
-                for (int i = 0; i < count; i++) b.putInt(points[i]);
+            for (int at = 0; at < count; at += BLOCK) {
+                int n = Math.min(BLOCK, count - at); ByteBuffer b = ByteBuffer.allocate(n * 4);
+                for (int i = 0; i < n; i++) b.putInt(points[at + i]);
                 d.execSQL("INSERT INTO chunk SELECT ?1, IFNULL(MAX(seq), 0) + 1, ?2 FROM chunk WHERE trip = ?1", new Object[] { id, b.array() });
             }
             d.setTransactionSuccessful();
@@ -81,12 +80,55 @@ final class Store extends SQLiteOpenHelper {
             TripMeter m = o.meter = new TripMeter();
             m.distance = real(c, 0); m.moving = real(c, 1); m.maxSpeed = real(c, 2); m.climbed = real(c, 3); m.descended = real(c, 4); m.minAlt = real(c, 5); m.maxAlt = real(c, 6);
             m.gAccel = real(c, 7); m.gBrake = real(c, 8); m.gLeft = real(c, 9); m.gRight = real(c, 10); m.gMax = real(c, 11);
-            EnergyMeter e = o.energy = new EnergyMeter();
-            e.used = real(c, 13); e.total = real(c, 14); e.motor = real(c, 15); e.regen = real(c, 16); e.climate = real(c, 17); e.elec = real(c, 18); e.battery = real(c, 19);
-            e.remain0 = real(c, 20); e.remain = real(c, 21); e.soc0 = real(c, 22); e.soc = real(c, 23);
+            o.energy = energy(c);
             o.driving = real(c, 12);
             if (Double.isNaN(m.distance)) { o.meter = new TripMeter(); o.driving = 0; }
             return o;
+        } finally { c.close(); }
+    }
+    private static EnergyMeter energy(Cursor c) {
+        EnergyMeter e = new EnergyMeter();
+        e.used = real(c, 13); e.total = real(c, 14); e.motor = real(c, 15); e.regen = real(c, 16); e.climate = real(c, 17); e.elec = real(c, 18); e.battery = real(c, 19);
+        e.remain0 = real(c, 20); e.remain = real(c, 21); e.soc0 = real(c, 22); e.soc = real(c, 23);
+        return e;
+    }
+    /**
+     * Gives a finished drive the final efficiency of the cluster (Vehicle.last). The energy used follows from it, so that every screen shows the same number. Returns a line for the log with what was measured, or null if there is no such drive.
+     * ids = one drive, or several (1+2) the cluster counted as one: each of them gets the number. If it is far from what was measured over all of them, it belongs to something else and they stay as they are.
+     * loss learns from it, so that the next drive shows the number of the cluster on the way already. Not from a drive with charging on the way.
+     */
+    String confirm(String ids, double eff, EnergyMeter.Loss loss) {
+        SQLiteDatabase d = getWritableDatabase(); String which = " WHERE open = 0 AND id IN (" + ids.replace('+', ',') + ")";
+        double m = 0, used = 0, left = 0, total = 0, items = 0, driven = 0; int n = 0;
+        Cursor c = d.rawQuery("SELECT * FROM trip" + which, null);
+        try {
+            while (c.moveToNext()) {
+                if (!Recorder.IDLE.equals(c.getString(c.getColumnIndex("method")))) return null;
+                EnergyMeter e = energy(c); m += real(c, 0); used += e.used; left += e.remain0 - e.remain; total += e.total; items += e.parts(); driven += e.driven(); n++;
+            }
+        } finally { c.close(); }
+        if (n == 0) return null;
+        double own = m / used, part = loss.part, gap = m / eff - items; boolean fits = own > eff / 2 && own < eff * 2, all = Math.abs(items + part * driven - used) < 1;
+        if (fits) { d.execSQL("UPDATE trip SET used = distance / " + eff + ", method = '" + Recorder.CAR + "'" + which); if (all) loss.learn(driven, gap); }
+        return "the cluster gives the last " + (n > 1 ? n + " drives " : "drive ") + two(eff) + " km/kWh" + (fits ? "" : ", not taken") + ". Measured over " + Math.round(m) + " m: " + two(own) + " by the app (" + Math.round(used) + " Wh), " + two(m / left) + " by the battery, " + two(m / total) + " by the total output"
+                + (driven > 0 ? ". Lost on the way: " + EnergyMeter.percent(gap / driven) + " of " + Math.round(driven) + " Wh, counted with " + EnergyMeter.percent(part) + ", from now on " + EnergyMeter.percent(loss.part) : "");
+    }
+    private static String two(double v) { return Double.isNaN(v) || Double.isInfinite(v) ? "none" : String.valueOf(Math.round(v * 100) / 100.0); }
+    /**
+     * Once after the update: works out the energy of older drives in the way it is counted now (EnergyMeter). Up to 1.0.4 it was distance / the efficiency the car sends, and that one belongs to the drive before.
+     * The first builds of 1.0.5 left out the loss. If their number is below the sum of the items, something was taken off, for P or for charging on the way: it stays.
+     */
+    void mend() {
+        SQLiteDatabase d = getWritableDatabase();
+        Cursor c = d.rawQuery("SELECT * FROM trip WHERE method IN ('cluster', 'items', '" + Recorder.IDLE + "')", null);
+        try {
+            while (c.moveToNext()) {
+                EnergyMeter e = energy(c); boolean old = "cluster".equals(c.getString(c.getColumnIndex("method")));
+                if (!old && e.used < e.parts() - 1) continue;
+                e.count(); if (e.by.isEmpty()) continue;
+                ContentValues v = new ContentValues(); v.put("used", e.used); if (old) v.put("method", e.by);
+                d.update("trip", v, "id=" + c.getLong(c.getColumnIndex("id")), null);
+            }
         } finally { c.close(); }
     }
     private static double real(Cursor c, int i) { int k = c.getColumnIndex(METER[i]); return c.isNull(k) ? Double.NaN : c.getDouble(k); }
