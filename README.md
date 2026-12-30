@@ -97,3 +97,6 @@ You can find the details in the [wiki](../../wiki/Home).
 
 ## License
 The app's own code is under the [MIT License](LICENSE). The libraries, font and map data keep their own licenses. [Third-party notices](THIRD_PARTY_NOTICES.md) lists all of them with their copyright and license texts. In the car, press "Open-source licenses" on the Map screen to read the same texts.
+
+## Disclaimer
+Gen5W Drive Recorder is an unofficial app, made by an individual and shared for free. It adds software that didn't come with your car, so please take a careful look first, and decide for yourself whether to install it. If anything goes wrong while you install or use it, the responsibility is yours.
