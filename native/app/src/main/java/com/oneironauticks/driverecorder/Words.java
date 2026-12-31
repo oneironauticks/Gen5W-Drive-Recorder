@@ -67,8 +67,10 @@ final class Words {
         if (!v.heard) return say("연결 중", "Connecting");
         if (!v.fix) return say("GPS 신호를 기다리는 중", "Waiting for GPS");
         if (v.guess) return say("GPS 없음, 위치를 계산해 기록 중", "No GPS, estimating position");
-        return !v.on ? "" : v.parked ? say("주차 중", "Parked") : say("기록 중", "Recording");
+        return v.on && v.parked ? say("주차 중", "Parked") : "";          // that it is recording is on the record button and on the menu
     }
+    /** The camera ahead. What the stock map means by the other kinds is not known, so they are just a camera */
+    static String camera(int kind) { return kind == Live.SPEED ? say("과속 단속", "Speed camera") : kind == Live.BOTH ? say("신호·과속", "Red light and speed") : kind == Live.LIGHT ? say("신호 단속", "Red light camera") : say("단속", "Camera"); }
     static String[] uses() { return Lang.ko() ? new String[] { "구동계", "공조", "전장", "배터리 케어" } : new String[] { "Drive", "Climate", "Devices", "Battery" }; }
     static String view(int mode) { return mode == Ground.NORTH ? say("북쪽 위", "North up") : mode == Ground.AHEAD ? say("진행 방향", "Heading up") : "3D"; }
 }

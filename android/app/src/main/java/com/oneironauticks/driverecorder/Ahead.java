@@ -25,9 +25,11 @@ final class Ahead {
     String then(int now, boolean miles) {
         if (code.length < 2 || code[0] != now || code[1] <= 0 || code[1] > 255) return null;
         String name = road == null || road[1] == null ? "" : road[1].trim(); int m = meters[1];
-        return "{\"code\":" + code[1] + (m <= 0 || m > MOST ? "" : ",\"far\":" + (miles ? m < 290 ? whole(m * 3.28084, "ft") : tenth(m / 1609.344, "mi") : m < 1000 ? whole(m, "m") : tenth(m / 1000.0, "km")))
+        return "{\"code\":" + code[1] + (m <= 0 || m > MOST ? "" : ",\"far\":" + way(m, miles))
                 + (name.isEmpty() ? "" : ",\"road\":" + JSONObject.quote(name.length() > NAME ? name.substring(0, NAME) : name)) + "}";
     }
+    /** "300","unit":"m" */
+    static String way(int m, boolean miles) { return miles ? m < 290 ? whole(m * 3.28084, "ft") : tenth(m / 1609.344, "mi") : m < 1000 ? whole(m, "m") : tenth(m / 1000.0, "km"); }
     private static String whole(double v, String unit) { return "\"" + Math.round(v) + "\",\"unit\":\"" + unit + "\""; }
     private static String tenth(double v, String unit) { long k = Math.round(v * 10); return "\"" + k / 10 + "." + k % 10 + "\",\"unit\":\"" + unit + "\""; }
 }

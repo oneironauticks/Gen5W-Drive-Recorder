@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 
 /**
  * Follows what the instrument cluster is told (Cluster) in the car's system log, and tells when the guidance changed. logcat hands over the lines of one stock program only, the one that sends these messages.
+ * With limits also the lines of the stock map, for the way to the camera ahead. All its other lines are dropped at once.
  * It goes on while the screen is away, only less often: a phone may say nothing for minutes while the car stands, and the guidance has to be there when the screen opens.
  * Needs the permission READ_LOGS, which is given when the app is installed (post.sh).
  * While the box is on the screen, it also asks the package that guides for the turns after this one (Ahead). Most packages do not answer, and then nothing changes.
@@ -16,24 +17,27 @@ abstract class ClusterLog extends Thread {
     private static final long ASK_MS = 5000, WAIT_MS = 300, KNOWN_MS = 3 * ASK_MS;
 
     private final Cluster cluster = new Cluster();
-    private String told = Cluster.OFF;
+    private String told = Cluster.OFF, limit = Cluster.FREE;
     private volatile Ahead ahead; private long asked, heard; private int calls;        // asked, heard = when, 0 = not yet
-    ClusterLog() { super("guide"); }
+    ClusterLog(boolean limits) { super("guide"); cluster.limits = limits; }
 
     // All called on this thread
     abstract boolean shown();
     abstract int odometer();
+    abstract boolean moving();
     abstract void told(String json);
+    abstract void limit(String json);
     abstract void note(String line);
     abstract void ask();
-    Process open() throws IOException { return new ProcessBuilder("logcat", "-b", "system", "-v", "raw", "-s", "MicomD:D").redirectErrorStream(true).start(); }
+    Process open() throws IOException { return new ProcessBuilder(command(cluster.limits)).redirectErrorStream(true).start(); }
+    static String[] command(boolean limits) { return (limits ? "logcat -b system -b main -v raw -s MicomD:D ExSL:I" : "logcat -b system -v raw -s MicomD:D").split(" "); }
 
     @Override public void run() {
         try {
             for (boolean first = true; ; first = false) {
                 String why;
                 try { why = follow(open()); } catch (IOException | RuntimeException e) { why = e.toString(); }
-                cluster.over(); tell();
+                cluster.lost(); tell();
                 if (first) note("guide: the log ended: " + why);
                 sleep(AGAIN_MS);                         // logcat begins with the last minutes, so what is shown now comes back at once
             }
@@ -72,8 +76,9 @@ abstract class ClusterLog extends Thread {
     }
     private static long now() { return System.nanoTime() / 1000000; }
     private void tell() {
-        String s = cluster.now(ahead), news = cluster.news();
+        String s = cluster.now(ahead), l = cluster.limit(now(), moving()), news = cluster.news();
         if (!s.equals(told)) told(told = s);
+        if (!l.equals(limit)) limit(limit = l);
         if (news != null) note("guide: " + news);
     }
 }

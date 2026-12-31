@@ -13,6 +13,7 @@ Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly o
 - Shows distance, time, average and top speed, efficiency and altitude.
 - Shows how much power the car is using right now, split into drive, climate, devices and battery care. While the car is charging, it shows the charging power.
 - Shows turn guidance on the map while the instrument cluster is guiding you: the next turn, the distance, the road name and the lanes.
+- On Korean firmware, shows the speed limit and the next speed camera or red light camera, taken from the stock map.
 - Starts recording when you shift out of P and stops when you turn the car off. If you would rather start it yourself, turn off Auto start.
 - Counts efficiency like the instrument cluster, including the energy used while you wait in P. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. To leave out the energy used in P, turn off Include idling.
 - Uses the efficiency unit set in the car: km/kWh, kWh/100km or mi/kWh. With mi/kWh, you see miles, mph and feet.
@@ -72,7 +73,7 @@ Updating keeps your recordings and maps. **Uninstalling the app also deletes you
 ## Privacy
 - Your routes and recordings are stored only in the car. They leave it only when you share them.
 - The only server the app connects to is the map server (`download.mapsforge.org`). It doesn't send your location there, but the server can see which map you download.
-- To show guidance on the map, the app reads the messages sent to the instrument cluster from the car's system log. It never saves or shares the road names.
+- To show guidance and speed limits on the map, the app reads the messages sent to the instrument cluster from the car's system log. On Korean firmware, it also reads what the stock map writes there about cameras. It never saves or shares the road names.
 
 ## Building
 You need Python 3.8 or later, JDK 17 and the Android SDK. The commands are the same on macOS, Linux and Windows, except that on Windows you type `py drive.py` instead of `./drive.py`. Building on Linux and Windows hasn't been tested yet.

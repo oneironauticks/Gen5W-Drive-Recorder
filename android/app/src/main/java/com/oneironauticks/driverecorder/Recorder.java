@@ -39,7 +39,7 @@ import java.util.List;
  * That is with "Include idling" on (idling), as it is until a person turns it off: however long the car stands in P, the drive goes on, and all the energy counts.
  * With it off, what was used in P does not count, and a drive ends after 10 minutes in P. If the car is turned on again within 10 minutes, the recording continues.
  * When GPS is lost (tunnel), the route continues with the position worked out by the car or with the cluster speed; when GPS is back it is corrected and learned from (Tunnel).
- * What the instrument cluster is told about the route goes on to the screen, recording or not (ClusterLog).
+ * What the instrument cluster is told about the route, the speed limit and the camera ahead goes on to the screen, recording or not (ClusterLog).
  * Coordinates and road names are never logged.
  */
 public final class Recorder implements LocationListener {
@@ -104,7 +104,7 @@ public final class Recorder implements LocationListener {
     private final Odometer odometer = new Odometer();
     private volatile int odo;                // odometer last read (in steps of 100 m, 0 if unknown)
     private int kept;                        // and at the last switch-off
-    private String guide = Cluster.OFF;      // the guidance on the cluster now (Turn)
+    private String guide = Cluster.OFF, limit = Cluster.FREE;      // the guidance on the cluster now (Turn), the speed limit and the camera ahead
     private boolean lit; private int dark;   // the ignition was on during this drive / how many times in a row it was off since
     private double home = Double.NaN;        // distance of this drive when the ignition was last turned on (m). NaN = no need to compare with the odometer at ignition
     private double compared;                 // distance at which the numbers so far are written next
@@ -194,13 +194,16 @@ public final class Recorder implements LocationListener {
         }, new IntentFilter(NAVI), null, rec);
     }
 
-    /** Follows the guidance on the cluster. Without the permission there is no box on the map, and everything else goes on */
+    /** Follows the guidance on the cluster. Without the permission there is no box on the map, and everything else goes on. The speed limits and cameras of the stock map have only been seen on Korean roads, so only that firmware is asked for them */
     private void guidance() {
         if (app.checkCallingOrSelfPermission(Manifest.permission.READ_LOGS) != PackageManager.PERMISSION_GRANTED) { note("signals", "guide: not allowed to read the log of the car"); return; }
-        final ClusterLog log = new ClusterLog() {
+        final boolean korean = Vehicle.korean(); note("signals", "guide: speed limits of the stock map " + (korean ? "on" : "off, this is not Korean firmware"));
+        final ClusterLog log = new ClusterLog(korean) {
             @Override boolean shown() { return listener != null; }
             @Override int odometer() { return odo; }
+            @Override boolean moving() { TripMeter.Fix f = lastFix; return f != null && f.speed > 1; }
             @Override void told(final String json) { rec.post(new Runnable() { @Override public void run() { guide = json; send("guide", json); } }); }
+            @Override void limit(final String json) { rec.post(new Runnable() { @Override public void run() { limit = json; send("limit", json); } }); }
             @Override void note(final String line) { rec.post(new Runnable() { @Override public void run() { Recorder.this.note("signals", line); } }); }
             @Override void ask() { app.sendBroadcast(new Intent(Ahead.ASK).addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND)); }          // reaches only what is running already
         };
@@ -784,7 +787,7 @@ public final class Recorder implements LocationListener {
     }
     private void resendNow() {
         sent = sentKw = null;
-            shownKmh = -1; units(); send("guide", guide);
+            shownKmh = -1; units(); send("guide", guide); send("limit", limit);
             if (meter != null) summary(); else send("trip", "{\"on\":false}");
             if (lastFix != null && wall() - fixAt < 5000) position(lastFix, meter != null ? meter : idle); else lost();
     }
