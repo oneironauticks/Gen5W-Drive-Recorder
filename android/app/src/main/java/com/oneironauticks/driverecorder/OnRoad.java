@@ -69,10 +69,10 @@ abstract class OnRoad {
 
     private void broke(RuntimeException e) { broken = true; note("roads: given up for this drive: " + e); follow.leave(); }
 
-    /** One line about the drive: how much of it was on a road of the map, and how far beside it the car was measured. No coordinates */
+    /** One line about the drive: how much of it was on a road of the map, and how far beside it the car was measured. No coordinates. Up to three points in a row can have been measured right on the road by chance: the road was left when there are four */
     String report() {
-        double[] far = new double[n]; int on = 0, off = 0; boolean was = true;
-        for (int i = 0; i < n; i++) { double d = metres(moved[2 * i], moved[2 * i + 1], lat); boolean is = d > 0; if (is) far[on++] = d; else if (was) off++; was = is; }
+        double[] far = new double[n]; int on = 0, off = 0, alone = 0;
+        for (int i = 0; i < n; i++) { double d = metres(moved[2 * i], moved[2 * i + 1], lat); if (d > 0) { far[on++] = d; alone = 0; } else if (++alone == 4) off++; }
         Arrays.sort(far, 0, on);
         return "roads: " + (n == 0 ? 0 : 100 * on / n) + " % of " + n + " points on a road" + (on == 0 ? "" : ", moved " + Math.round(far[on / 2] * 10) / 10.0 + " m (half) and " + Math.round(far[on * 95 / 100] * 10) / 10.0 + " m (95 %)") + ", left alone " + off + " times, " + nets + " nets read, longest " + slow + " ms";
     }
