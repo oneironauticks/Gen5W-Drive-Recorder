@@ -19,7 +19,7 @@ The cluster is told what kind of turn follows the next one, but not how far it i
 
 ![The box with the turn after the next one](https://raw.githubusercontent.com/oneironauticks/Gen5W-Drive-Recorder/main/docs/pictures/guidance-ahead-en.png)
 
-The app finds such a package by itself, so there is nothing to set up. Without one, or when the turns are farther apart, the box looks like the first picture. No package does this yet. If you make one, see [For package authors](#for-package-authors).
+The app finds such a package by itself, so there is nothing to set up. Without one, or when the turns are farther apart, the box looks like the first picture. No published package does this yet. If you make one, see [For package authors](#for-package-authors).
 
 ## Speed limit and cameras
 On Korean firmware, the app also shows the speed limit and the camera ahead. They are below your speed, on the right side of the map. The stock map sends them to the cluster even when you have no route or your phone is guiding you.
@@ -29,14 +29,14 @@ On Korean firmware, the app also shows the speed limit and the camera ahead. The
 - The round sign is the speed limit of the road.
 - The label below it is the kind of camera: "Speed camera", "Red light and speed" or "Red light camera". For any other kind it says "Camera".
 - Your speed turns red when the stock map warns that you are too fast.
-- If the stock map tells how far the camera is, you see the distance too. How often it does that while you drive isn't known yet.
+- You also see how far the camera is. On a test drive the distance first appeared about 200 m before a camera on a 30 km/h road, 400 m at 60 and 700 m at 100.
 
-The limits and the kinds of camera have been checked against logs of real drives. The display itself hasn't been tried in a car yet. On other firmware the app doesn't read any of this.
+The app has picked up the limits, the cameras and the distances on a drive in Korea. On other firmware it doesn't read any of this.
 
 ## Where the guidance comes from
 The app reads the messages the car sends to the cluster, so it doesn't matter what is guiding you: the stock map, Android Auto, CarPlay or a turn-by-turn package for NEMESIS. If there is no guidance on the cluster, there is none in the app. In some cars, guidance from a phone reaches the cluster only with a turn-by-turn package.
 
-Guidance from CarPlay and Android Auto has been confirmed in a car. Guidance from the stock map has only been tested with recorded messages so far.
+Guidance from the stock map, Android Auto and CarPlay has been confirmed in a car.
 
 ## When the box closes
 - When the guidance ends.

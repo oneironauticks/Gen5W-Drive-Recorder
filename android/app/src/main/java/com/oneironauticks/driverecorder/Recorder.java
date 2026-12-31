@@ -113,7 +113,7 @@ public final class Recorder implements LocationListener {
     private double measured;                 // distance already reported to odometer
     private final ArrayDeque<int[]> rest = new ArrayDeque<>();        // energy values of the last 10 minutes standing in P, one per minute. At departure, they go into this drive as energy used in P
     private boolean justOn;                  // only at ignition is there anything before rest
-    private boolean whole;                   // the car did not move in this ignition before this drive began: the cluster's number is about this drive
+    private boolean whole;                   // the car did not move in this ignition before this drive began: the cluster's number is about this drive. Saved from the start, so that it is still known if the head unit restarts right after departure
     private String owed;                     // a finished drive the cluster still has to give its number: id, EnergyMeter.ups, odometer. null = none. More than one id (1+2) if the cluster counts them as one
     private String with = "";                // the drives (1+) the cluster goes on counting in this ignition: its next final number is about them and this one
     private boolean mixed;                   // it goes on counting, but not after a drive that is known here: its next final number is not about this one alone
@@ -528,6 +528,7 @@ public final class Recorder implements LocationListener {
         if (justOn && off > 0 && (Double.isNaN(energy.motor) || !p.startsWith(id + ","))) energy.sinceStart(0);
         String mine = String.valueOf(id), all = owed == null ? "" : owed.split(",")[0]; whole = all.equals(mine) || all.endsWith("+" + mine);
         if (whole) { with = all.substring(0, all.length() - mine.length()); owed = null; }
+        else whole = mine.equals(prefs.getString("whole", "")) && (off <= 0 || "0".equals(prefs.getString("parked", "")));       // cut off before it was long enough to be owed a number. If the head unit was off in P, it may be another ignition now
         if (off <= 0) gap((ms - o.stop) / 1000.0);
         if (justOn && off > 0) { home = meter.distance; early(); }
         justOn = false;
@@ -690,7 +691,7 @@ public final class Recorder implements LocationListener {
     /** so that it continues after the ignition was off */
     private void remember() {
         String mine = meter == null ? "" : owes();
-        prefs.edit().putString("odo", odometer.save() + "," + measured).putString("energy", meter == null ? "" : id + "," + energy.save()).putString("owed", mine.isEmpty() ? prefs.getString("owed", "") : mine).apply();
+        prefs.edit().putString("odo", odometer.save() + "," + measured).putString("energy", meter == null ? "" : id + "," + energy.save()).putString("owed", mine.isEmpty() ? prefs.getString("owed", "") : mine).putString("whole", meter != null && whole ? String.valueOf(id) : "").apply();
     }
 
     private void position(TripMeter.Fix f, TripMeter m) {
