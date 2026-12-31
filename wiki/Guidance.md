@@ -45,7 +45,7 @@ Guidance from CarPlay and Android Auto has been confirmed in a car. Guidance fro
 
 ## If something is missing
 - If the cluster shows guidance and the app doesn't, install the package again with NEMESIS. The app gets the permission to read these messages during installation.
-- If only the arrow is missing, the app doesn't know that picture yet. You still see the distance and the road name.
+- If only the arrow is missing, the car sent a picture number the app doesn't know. The app has all 121 turn pictures of the EV6's cluster, but other cars may use other numbers. You still see the distance and the road name.
 - If there is no speed limit on Korean firmware, the stock map hasn't sent one for that road.
 
 ## What the app reads

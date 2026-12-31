@@ -36,8 +36,10 @@ final class Guide extends Hud {
         plate(c, 0, 0, (int) w, (int) h, t.look + lanes + then + foot);
         boolean thin = w < WIDE; float x = !seen(t) ? 32 : thin ? 90 : 110, most = w - x - 20;
         String name = !t.road.isEmpty() ? t.road : t.arrow == null ? "" : t.arrow.say();
-        if (t.far.isEmpty()) fitted(c, name, x, head / 2 + 11, most, thin ? 27 : 31, WHITE);
-        else {
+        if (t.far.isEmpty()) {
+            float size = thin ? 27 : 31; if (t.road.isEmpty()) size *= Math.min(1, most / s.width(name, size, Skin.MEDIUM));       // a name of ours is never cut
+            fitted(c, name, x, head / 2 + 11, most, size, WHITE);
+        } else {
             float size = thin ? 50 : 58, small = thin ? 23 : 25, k = Math.min(1, most / (s.width(t.far, size, Skin.BOLD) + 8 + s.width(t.unit, small, Skin.MEDIUM))), y = name.isEmpty() ? head / 2 + size * .36f * k : thin ? 52 : 60;
             s.text(c, t.unit, s.text(c, t.far, x, y, size * k, Skin.BOLD, WHITE) + 8, y, small * k, Skin.MEDIUM, s.onBrand2);
             if (!name.isEmpty()) fitted(c, name, x + 2, thin ? 81 : 91, most - 2, thin ? 21 : 23, WHITE);
@@ -45,10 +47,10 @@ final class Guide extends Hud {
         if (then) following(c, t.then, row(foot ? 2 : 1), thin);
         if (foot) foot(c, t, row(1));
     }
-    /** How far the turn after this one is from it, and where it leads */
+    /** How far the turn after this one is from it, and where it leads. A name of ours is there only as a whole, the arrow says the same */
     private void following(Canvas c, Turn t, float y, boolean thin) {
-        float x = fitted(c, (thin ? "" : Words.say("이어서 ", "Then ")) + t.far + " " + t.unit, 62, y, w - SIDE - 62, 21, s.title) + 16, most = w - SIDE - x; String name = t.road.isEmpty() ? t.arrow.say() : t.road;
-        if (most > 44) fitted(c, name, Math.max(x, w - SIDE - s.width(name, 21, Skin.MEDIUM)), y, most, 21, s.line1);
+        float x = fitted(c, (thin ? "" : Words.say("이어서 ", "Then ")) + t.far + " " + t.unit, 62, y, w - SIDE - 62, 21, s.title) + 16, most = w - SIDE - x; boolean ours = t.road.isEmpty(); String name = ours ? t.arrow.say() : t.road;
+        if (most > (ours ? .75f * s.width(name, 21, Skin.MEDIUM) : 44)) fitted(c, name, Math.max(x, w - SIDE - s.width(name, 21, Skin.MEDIUM)), y, most, 21, s.line1);
     }
     /** Two things at most: the turn after this one and the arrival, or without such a turn the way left and the arrival */
     private void foot(Canvas c, Turn t, float y) {

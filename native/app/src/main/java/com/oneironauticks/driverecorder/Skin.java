@@ -122,7 +122,9 @@ final class Skin {
     /** Marks of a past route in the speed colors of the route: a pin with a steering wheel, a checkered flag. The foot marks the place and is in the middle of the bitmap */
     Bitmap end(boolean start) { Bitmap b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888); end(new Canvas(b), 48, 48, start); return b; }
     /** The marks reach at most 40 up from the place and 28 to the right */
-    void end(Canvas c, float x, float y, boolean start) {
+    void end(Canvas c, float x, float y, boolean start) { mark(c, x, y, start, null); }
+    /** stop = the number on the flag of a stop on the way. Such a flag has one color. Empty without a number, null for the other marks */
+    void mark(Canvas c, float x, float y, boolean start, String stop) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); float k = start ? .7f : .55f, t = .7f / k;       // t: outline and pole are as thick on the smaller flag as on the pin
         Path body = start ? path("M0 0 C-4 -9 -20 -16 -20 -32 A20 20 0 1 1 20 -32 C20 -16 4 -9 0 0 Z", 1) : cloth(0, 45, 0, 28.5f), pole = new Path();
         pole.addRoundRect(new RectF(-2 * t, -58 - 2 * t, 2 * t, 2 * t - 1), 2 * t, 2 * t, Path.Direction.CW);
@@ -134,7 +136,10 @@ final class Skin {
         p.setColor(night ? 0xff0f1217 : 0xffffffff); p.setStrokeWidth(5 * t); c.drawPath(all, p);
         p.setStyle(Paint.Style.FILL);
         if (start) wheel(c, p, body);
-        else {
+        else if (stop != null) {
+            p.setColor(0xff2f86e6); c.drawPath(body, p); p.setColor(night ? 0xffffffff : 0xff1b2127); c.drawPath(pole, p);
+            p.setTypeface(faces[BOLD]); p.setTextSize(27); p.setColor(0xffffffff); c.drawText(stop, 23.5f - p.measureText(stop) / 2, -33, p);
+        } else {
             p.setColor(0xffffffff); c.drawPath(body, p);
             for (int i = 0; i < 5; i++) for (int j = i % 2; j < 3; j += 2) { p.setColor(speeds[i]); c.drawPath(cloth(9 * i, 9 * i + 9, 9.5f * j, 9.5f * j + 9.5f), p); }
             p.setColor(night ? 0xffffffff : 0xff1b2127); c.drawPath(pole, p);
