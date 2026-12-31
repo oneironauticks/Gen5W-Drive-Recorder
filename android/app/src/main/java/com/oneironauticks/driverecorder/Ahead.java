@@ -12,7 +12,7 @@ import org.json.JSONObject;
 final class Ahead {
     static final String ASK = "com.oneironauticks.driverecorder.ASK_TURNS", TURNS = "com.oneironauticks.driverecorder.TURNS";
     static final String NEEDS = "android.permission.DEVICE_POWER";        // what the one who answers must hold. Android gives it only to the car's own programs, so no other app can put a turn on the screen
-    private static final int MOST = 5000000, NAME = 80;          // 5,000 km. Longer names do not fit on the screen anyway
+    private static final int NEAR = 500, NAME = 80;              // m between two turns: farther apart, the second one needs no row of its own yet, and the box stays small. Longer names do not fit on the screen anyway
     private final int[] code, meters; private final String[] road;
     private Ahead(int[] code, int[] meters, String[] road) { this.code = code; this.meters = meters; this.road = road; }
 
@@ -21,12 +21,12 @@ final class Ahead {
         return code == null || code.length == 0 || meters == null || meters.length != code.length || road != null && road.length != code.length ? null : new Ahead(code.clone(), meters.clone(), road == null ? null : road.clone());
     }
 
-    /** The turn after the one with the picture now, for the screen (Turn). null if there is none, or if this is about another turn. The same units as on the cluster */
+    /** The turn after the one with the picture now, for the screen (Turn). null if there is none, or if this is about another turn. How far it is and its road only if it follows closely, otherwise the picture alone, as from the cluster. The same units as on the cluster */
     String then(int now, boolean miles) {
         if (code.length < 2 || code[0] != now || code[1] <= 0 || code[1] > 255) return null;
-        String name = road == null || road[1] == null ? "" : road[1].trim(); int m = meters[1];
-        return "{\"code\":" + code[1] + (m <= 0 || m > MOST ? "" : ",\"far\":" + way(m, miles))
-                + (name.isEmpty() ? "" : ",\"road\":" + JSONObject.quote(name.length() > NAME ? name.substring(0, NAME) : name)) + "}";
+        int m = meters[1]; if (m <= 0 || m > NEAR) return "{\"code\":" + code[1] + "}";
+        String name = road == null || road[1] == null ? "" : road[1].trim();
+        return "{\"code\":" + code[1] + ",\"far\":" + way(m, miles) + (name.isEmpty() ? "" : ",\"road\":" + JSONObject.quote(name.length() > NAME ? name.substring(0, NAME) : name)) + "}";
     }
     /** "300","unit":"m" */
     static String way(int m, boolean miles) { return miles ? m < 290 ? whole(m * 3.28084, "ft") : tenth(m / 1609.344, "mi") : m < 1000 ? whole(m, "m") : tenth(m / 1000.0, "km"); }

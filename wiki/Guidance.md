@@ -15,11 +15,11 @@ The road name and the numbers in the picture are only examples.
 The numbers and units are the ones sent to the cluster, and the app works nothing out itself. If no lanes or no arrival time were sent, that part is missing from the box.
 
 ## How far the turn after that is
-The cluster is told what kind of turn follows the next one, but not how far it is. A guidance package can tell the app directly. The box then gets one more row, with the distance between the two turns and the name of the second road. Below it are the distance to the destination and the arrival time.
+The cluster is told what kind of turn follows the next one, but not how far it is. A guidance package can tell the app directly. The box then gets one more row when the two turns are no more than 500 m (0.3 miles) apart. The row shows the distance between them and the name of the second road. Below it are the distance to the destination and the arrival time.
 
 ![The box with the turn after the next one](https://raw.githubusercontent.com/oneironauticks/Gen5W-Drive-Recorder/main/docs/pictures/guidance-ahead-en.png)
 
-The app finds such a package by itself, so there is nothing to set up. Without one, the box looks like the first picture. No package does this yet. If you make one, see [For package authors](#for-package-authors).
+The app finds such a package by itself, so there is nothing to set up. Without one, or when the turns are farther apart, the box looks like the first picture. No package does this yet. If you make one, see [For package authors](#for-package-authors).
 
 ## Speed limit and cameras
 On Korean firmware, the app also shows the speed limit and the camera ahead. They are below your speed, on the right side of the map. The stock map sends them to the cluster even when you have no route or your phone is guiding you.
@@ -79,5 +79,6 @@ context.registerReceiver(new BroadcastReceiver() {
 
 - All arrays need the same length.
 - The app uses an answer only if its first picture is the one on the cluster.
+- Send the turns even if they are far apart. The app decides whether to show the extra row.
 - The app takes answers only from root and from programs that have the permission `android.permission.DEVICE_POWER`. Ordinary apps can't get it. The stock Android Auto, CarPlay and map apps have it, so a package that patches one of them can answer.
 - Try to answer within 0.3 seconds, so that the box changes only once when a new turn comes.

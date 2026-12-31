@@ -7,7 +7,7 @@ import java.util.Locale;
 
 /**
  * The guidance box on the map of this drive: arrow, distance and road. Below them the lanes, the turn after this one and the arrival, each only if it came.
- * If the way to the turn after this one is known (Ahead), that turn has a row of its own. Otherwise it shares the last row with the arrival.
+ * If the turn after this one follows closely and the way to it is known (Ahead), it has a row of its own. Otherwise it shares the last row with the arrival.
  * It sits in the top left corner, away from the road ahead, and even with every row it ends above the handle that folds the menu.
  * Arrows and lanes stay the same for minutes, so they are part of the kept picture (stamp). Only the text is drawn each time.
  */
