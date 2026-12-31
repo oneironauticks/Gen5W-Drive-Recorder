@@ -131,7 +131,7 @@ final class Deck {
     private void units(Units u) {
         if (u == Units.now) return;
         Units.now = u; Trip t = numbers.past;
-        ground.path(v.la, v.lo, v.v, v.n, true); if (t != null) ground.past(t.la, t.lo, t.v, t.n);
+        ground.path(v, true); if (t != null) ground.past(t);
         if (share.t != null) { t = share.t; share.shut(); share.open(t); }
         if (page == TREND) count();
         layout();
@@ -157,15 +157,16 @@ final class Deck {
     void signal(String type, JSONObject o, long now) {
         if (type.equals("trips")) { stale = true; if (page != DRIVE) fresh(); return; }
         if (type.equals("unit")) { units(Units.of(o.optInt("unit"))); return; }
-        boolean wasOn = v.on, wasFix = v.fix; long was = v.id; int n = v.n;
+        if (type.equals("road")) { placed(o.optLong("id")); return; }
+        boolean wasOn = v.on, wasFix = v.fix; long was = v.id;
         boolean again = v.take(type, o);
         if (type.equals("trip")) {
-            if (v.id != was) ground.path(v.la, v.lo, v.v, v.n, true);
+            if (v.id != was) ground.path(v, true);
             if (v.on != wasOn) host.redraw(null); live();
             if (page == TREND && (long) (v.distance / 100) != counted) count();
         } else if (type.equals("pos")) {
             if (v.placed) ground.move(v.lat, v.lon, v.fix ? v.dir : -1, !v.fix, now);
-            if (v.n != n) ground.path(v.la, v.lo, v.v, v.n, false);
+            if (v.on) ground.path(v, false);
             if (!v.on || again) live();                         // while recording, trip comes every 0.4 seconds
             if (v.fix != wasFix) { remap(); host.redraw(tools); }
             if (v.note != null) { if (noted == 0) noted = now; else if (v.on || now - noted > NOTE_MS) v.note = null; }
@@ -180,7 +181,7 @@ final class Deck {
     private void live() { if (numbers.on && numbers.past == null) { numbers.grow(); tell(numbers); } }
     /** Draws again only if the visible text changed. Signals come every 0.4 seconds, but the text mostly stays the same */
     private void tell(Hud h) { if (!h.on) return; String s = h.said(); if (!s.equals(h.shown)) { h.shown = s; host.redraw(h); } }
-    void merged(long trip, int[] points) { v.merge(trip, points); ground.path(v.la, v.lo, v.v, v.n, true); changed(); live(); }
+    void merged(long trip, int[] points) { v.merge(trip, points); ground.path(v, true); changed(); live(); }
 
     /** The view or the scale changed */
     void changed() {
@@ -243,14 +244,24 @@ final class Deck {
         boolean past = page == PAST && t != null && !v.valetOn;
         numbers.past = past ? t : null; tools.ready = past && t.n > 0;
         if (past) {
-            ground.past(t.la, t.lo, t.v, t.n);
+            ground.past(t);
             if (t.n == 0) host.ask("track", String.valueOf(t.id), new Answer<int[]>() { @Override int[] read(String s) { return Trip.points(s); } @Override void got(int[] a) {
                 if (a.length == 0) return;
                 t.empty(); t.add(a, 0);
-                if (list.picked == t && page == PAST) { tools.ready = true; ground.past(t.la, t.lo, t.v, t.n); changed(); host.redraw(tools); host.redraw(numbers); }
+                if (list.picked == t && page == PAST) { tools.ready = true; ground.past(t); changed(); host.redraw(tools); host.redraw(numbers); }
             } });
         } else if (page != TREND) ground.now();
         layout();
+    }
+    /** The recorder has put a finished drive on its roads as a whole (Recorder.again). Its route is read again if it is here already */
+    private void placed(long id) {
+        if (list.all != null) for (final Trip t : list.all) if (t.id == id && t.n > 0) {
+            if (t != numbers.past) t.empty();
+            else host.ask("track", String.valueOf(id), new Answer<int[]>() { @Override int[] read(String s) { return Trip.points(s); } @Override void got(int[] a) {
+                if (a.length == 0) return;
+                t.empty(); t.add(a, 0); if (t == numbers.past) { ground.again(t); host.redraw(numbers); }
+            } });
+        }
     }
     /** Stops choosing. The caller lays out the screen again */
     private void unmark() { list.marked = null; tools.marks = -1; tools.sure = false; }

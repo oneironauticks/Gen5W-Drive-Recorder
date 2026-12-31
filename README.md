@@ -9,7 +9,7 @@ Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly o
 ## What it does
 
 ### Drive
-- Draws your route on the map, colored by speed.
+- Draws your route along the roads on the map, colored by speed. Where the map has no road, the route stays where GPS measured it.
 - Shows distance, time, average and top speed, efficiency and altitude.
 - Shows how much power the car is using right now, split into drive, climate, devices and battery care. While the car is charging, it shows the charging power.
 - Shows turn guidance on the map while the instrument cluster is guiding you: the next turn, the distance, the road name and the lanes.
@@ -38,7 +38,7 @@ See how your efficiency over the last week, month or year compares with the peri
 
 The app uses OpenStreetMap maps stored in the car, so you don't need internet while driving. There are maps for 401 regions around the world. You can add them over Wi-Fi or from USB, and the app tells you when a newer version is out. It also shows how much storage is left, and lets you choose where maps are stored, move them, and delete the ones you no longer need.
 
-You can view the map north up, heading up or in 3D, and zoom in to a 5 m scale. Drives are recorded even where you have no map.
+You can view the map north up, heading up or in 3D, and zoom in to a 5 m scale. Up close, roads are drawn about as wide as they are. Drives are recorded even where you have no map.
 
 The app has day and night screens and works in English and Korean. When you open the stock panel on the right, the layout adjusts to the space that is left. In valet mode it hides your route and past drives.
 

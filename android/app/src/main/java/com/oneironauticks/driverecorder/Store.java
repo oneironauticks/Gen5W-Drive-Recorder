@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -17,6 +18,7 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
 
@@ -39,6 +41,8 @@ final class Store extends SQLiteOpenHelper {
         d.execSQL("CREATE TABLE chunk (trip INTEGER, seq INTEGER, data BLOB, PRIMARY KEY (trip, seq))");
     }
     @Override public void onUpgrade(SQLiteDatabase d, int a, int b) { }
+    /** road came with 1.0.6. The version of the file stays the same, because Android would not let an older app open a newer one. If there is no room for it, the drives are shown as they were measured */
+    @Override public void onOpen(SQLiteDatabase d) { try { d.execSQL("CREATE TABLE IF NOT EXISTS road (trip INTEGER PRIMARY KEY, maps INTEGER, data BLOB)"); } catch (RuntimeException e) { Log.w("Recorder", "no table for the roads", e); } }
 
     long begin(long start) {
         closeAll();              // only one is being recorded. One whose end could not be written (storage full) may still be open
@@ -138,6 +142,25 @@ final class Store extends SQLiteOpenHelper {
         SQLiteDatabase d = getWritableDatabase();
         d.execSQL("DELETE FROM chunk WHERE trip = " + id);
         d.execSQL("DELETE FROM trip WHERE id = " + id);
+        try { d.execSQL("DELETE FROM road WHERE trip = " + id); } catch (RuntimeException e) { Log.w("Recorder", "no table for the roads", e); }
+    }
+
+    /** Where a drive is shown on the roads of the map. by = for each point how far it is moved, north and east, degrees x 1,000,000 (Follow.whole). maps = the maps this was found with (MapTiles.state), 0 if it is only what was known on the way */
+    static final class Placed { long maps; int[] by; }
+    /** Kept beside the points, which stay as they were measured. Nothing is kept for a drive that has been deleted meanwhile */
+    void place(long id, long maps, int[] by) {
+        ByteBuffer b = ByteBuffer.allocate(by.length * 2); for (int x : by) b.putShort((short) x);
+        getWritableDatabase().execSQL("INSERT OR REPLACE INTO road SELECT id, ?2, ?3 FROM trip WHERE id = ?1", new Object[] { id, maps, b.array() });
+    }
+    /** null if nothing is known */
+    Placed placed(long id) {
+        Cursor c;
+        try { c = getReadableDatabase().rawQuery("SELECT maps, data FROM road WHERE trip = " + id, null); } catch (RuntimeException e) { return null; }
+        try {
+            if (!c.moveToFirst()) return null;
+            Placed p = new Placed(); p.maps = c.getLong(0); ByteBuffer b = ByteBuffer.wrap(c.getBlob(1)); p.by = new int[b.remaining() / 2]; for (int i = 0; i < p.by.length; i++) p.by[i] = b.getShort();
+            return p;
+        } finally { c.close(); }
     }
 
     /** Newest first. For the list on the screen. */
@@ -172,30 +195,26 @@ final class Store extends SQLiteOpenHelper {
         }
     }
 
-    private interface Each { void point(int[] p) throws IOException; }
-    private void each(long id, Each e) throws IOException {
+    /** All points of a drive, one after the other (POINT) */
+    int[] all(long id) {
         Cursor c = getReadableDatabase().rawQuery("SELECT data FROM chunk WHERE trip = " + id + " ORDER BY seq", null);
         try {
-            int[] p = new int[POINT];
-            while (c.moveToNext()) for (ByteBuffer b = ByteBuffer.wrap(c.getBlob(0)); b.remaining() >= POINT * 4; ) { for (int i = 0; i < POINT; i++) p[i] = b.getInt(); e.point(p); }
+            int[] all = new int[64 * POINT]; int n = 0;
+            while (c.moveToNext()) {
+                ByteBuffer b = ByteBuffer.wrap(c.getBlob(0)); int more = b.remaining() / (POINT * 4) * POINT;
+                if (n + more > all.length) all = Arrays.copyOf(all, 2 * (n + more));
+                for (int i = 0; i < more; i++) all[n++] = b.getInt();
+            }
+            return Arrays.copyOf(all, n);
         } finally { c.close(); }
     }
 
     /** The route as one line [seconds, latitude e6, longitude e6, altitude dm, speed cm/s, seconds, ...]. A long one is thinned to about max points while keeping its shape (Thin). null where the altitude is unknown. */
-    String track(long id, int max) throws IOException {
-        final int[] n = { 0 };
-        each(id, new Each() { @Override public void point(int[] p) { n[0]++; } });
-        final int[] lat = new int[n[0]], lon = new int[n[0]];
-        n[0] = 0;
-        each(id, new Each() { @Override public void point(int[] p) { lat[n[0]] = p[1]; lon[n[0]++] = p[2]; } });
-        final boolean[] keep = Thin.keep(lat, lon, lat.length, max);
-        final StringBuilder s = new StringBuilder("[");
-        final int[] k = { 0 };
-        each(id, new Each() { @Override public void point(int[] p) {
-            if (!keep[k[0]++]) return;
-            if (s.length() > 1) s.append(',');
-            s.append(p[0]).append(',').append(p[1]).append(',').append(p[2]).append(',').append(p[3] == NO_ALT ? "null" : String.valueOf(p[3])).append(',').append(p[4]);
-        } });
+    static String line(int[] all, int max) {
+        int n = all.length / POINT; int[] lat = new int[n], lon = new int[n];
+        for (int i = 0; i < n; i++) { lat[i] = all[i * POINT + 1]; lon[i] = all[i * POINT + 2]; }
+        boolean[] keep = Thin.keep(lat, lon, n, max); StringBuilder s = new StringBuilder("[");
+        for (int i = 0; i < n; i++) if (keep[i]) for (int k = 0; k < POINT; k++) { int v = all[i * POINT + k]; s.append(s.length() > 1 ? "," : "").append(k == 3 && v == NO_ALT ? "null" : String.valueOf(v)); }
         return s.append("]").toString();
     }
 
@@ -206,11 +225,7 @@ final class Store extends SQLiteOpenHelper {
         try { if (!c.moveToFirst()) return ""; start = c.getLong(0); } finally { c.close(); }
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder " + dir);
         String name = "drive-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date(start)) + ".gpx";
-        final int[] n = { 0 };
-        each(id, new Each() { @Override public void point(int[] p) { n[0] += POINT; } });
-        final int[] all = new int[n[0]];
-        n[0] = 0;
-        each(id, new Each() { @Override public void point(int[] p) { System.arraycopy(p, 0, all, n[0], POINT); n[0] += POINT; } });
+        int[] all = all(id);
         write(new File(dir, name), start, all, false);
         if (part != null) write(part, start, all, true);
         return name;

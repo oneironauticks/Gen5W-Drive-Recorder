@@ -15,6 +15,7 @@ import android.location.LocationManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -28,7 +29,9 @@ import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The drive recorder. Runs inside RecorderService, whatever the screen does. All work is done on the single thread "rec".
@@ -39,6 +42,7 @@ import java.util.List;
  * That is with "Include idling" on (idling), as it is until a person turns it off: however long the car stands in P, the drive goes on, and all the energy counts.
  * With it off, what was used in P does not count, and a drive ends after 10 minutes in P. If the car is turned on again within 10 minutes, the recording continues.
  * When GPS is lost (tunnel), the route continues with the position worked out by the car or with the cluster speed; when GPS is back it is corrected and learned from (Tunnel).
+ * On the screen the route and the car are on the roads of the map (OnRoad), and a finished drive is looked at again as a whole (match). What is recorded stays as it was measured.
  * What the instrument cluster is told about the route, the speed limit and the camera ahead goes on to the screen, recording or not (ClusterLog).
  * Coordinates and road names are never logged.
  */
@@ -68,7 +72,7 @@ public final class Recorder implements LocationListener {
     }
 
     private final Context app;
-    private final Handler rec;
+    private final Handler rec, nets, ways;   // the recorder itself / reads the roads around the car / puts whole drives on their roads
     private final Store store;
     private final SharedPreferences prefs;
     private final Vehicle vehicle;
@@ -132,26 +136,42 @@ public final class Recorder implements LocationListener {
     private long told;                       // positions come 5 times a second, but the screen is told only once a second (drawing the map again costs)
     private long goMs;                       // when it started moving. 0 = standing
     private double late;                     // how many seconds before f.t the last position was from
-    private int made;                        // number of points kept in this drive. The screen uses it to see whether it missed any
+    private int made;                        // number of points of this drive that have their final place on the screen. The screen uses it to see whether it missed any
     private final List<int[]> fresh = new ArrayList<>();      // points not sent to the screen yet
     private boolean counts;                  // has reported a number of satellites above 0 at least once
     private int heard;                       // number of positions received in this drive, and when counting began
     private long heardAt;
     private boolean redo;                    // the earlier route was corrected: the screen has to fetch it again
+    private final OnRoad road = new OnRoad() {
+        private final RoadMap map = roads();
+        @Override void read(final double lat, final double lon) {
+            nets.post(new Runnable() { @Override public void run() {
+                long begun = SystemClock.elapsedRealtime(); Streets got = null;
+                try { got = map.around(lat, lon); } catch (RuntimeException | OutOfMemoryError e) { Log.w(TAG, "roads not read", e); }
+                final Streets s = got; final long ms = SystemClock.elapsedRealtime() - begun;
+                rec.post(new Runnable() { @Override public void run() { net(s, SystemClock.elapsedRealtime() / 1000.0, ms); } });
+            } });
+        }
+        @Override void placed(int[] p) { made++; if (listener != null) fresh.add(p); else fresh.clear(); }
+        @Override void note(String line) { Recorder.this.note("signals", line); }
+    };
+    private final Set<Long> matching = new HashSet<>();       // finished drives that match is working on
 
     private Recorder(Context c) {
         app = c;
         load = new Load(new File("/proc"), c.getPackageName());
-        HandlerThread t = new HandlerThread("rec");
-        t.start();
-        rec = new Handler(t.getLooper());
+        HandlerThread t = new HandlerThread("rec"), n = new HandlerThread("nets", 5), w = new HandlerThread("ways", Process.THREAD_PRIORITY_BACKGROUND);       // the car drives on while nets reads: at BACKGROUND it could come too late when the car is busy
+        t.start(); n.start(); w.start();
+        rec = new Handler(t.getLooper()); nets = new Handler(n.getLooper()); ways = new Handler(w.getLooper());
         store = new Store(c);
         prefs = c.getSharedPreferences("web", Context.MODE_PRIVATE);
         vehicle = new Vehicle(c);
         battery = new Battery(c, t.getLooper()) { @Override void note(String line) { Recorder.this.note("signals", line); } };
         tunnel.load(prefs.getString("speed", ""));
-        tunnel.road = new Road(new RoadMap() { @Override List<File> at(double lat, double lon) { return MapTiles.get((Application) app).near(lat, lon); } });
+        tunnel.road = new Road(roads());
     }
+    /** The roads of the maps in the car. Each thread needs its own */
+    private RoadMap roads() { return new RoadMap() { @Override List<File> at(double lat, double lon) { return MapTiles.get((Application) app).near(lat, lon); } }; }
 
     public void setListener(Listener l) { listener = l; }
     /** The last position received { latitude, longitude }, or null if there is none yet. Used to choose the map of the right country. */
@@ -339,7 +359,9 @@ public final class Recorder implements LocationListener {
         if (hold && stillMs != 0 && ms - stillMs > HOLD_MS) hold = false;
 
         if (meter == null) {
+            double was = idle.distance;
             if (!idle.feed(f)) return;
+            if (listener != null) road.move(f, idle.distance - was); else road.rest(f);
             before.add(f); beforeMs.add(ms);
             if (before.size() > (goMs == 0 ? 6 : 50)) { before.remove(); beforeMs.remove(); }          // noticing by movement takes 2 seconds
             if (auto() && !hold && (gear == Gear.UNKNOWN || gear == Gear.WAITING) && goMs != 0 && ms - goMs >= 2000) begin(ms);
@@ -398,7 +420,7 @@ public final class Recorder implements LocationListener {
             time.feed(clockAt == 0 ? 0 : (now - clockAt) / 1000.0, gear, g);
             if (idling() || is && (g == Gear.NOT_P || meter.speed > 0)) activeMs = ms;
             if (now - energyAt >= ENERGY_MS || was != is) { energyAt = now; measure(g == Gear.P); if (idling()) ignition(); }
-            if (was && !is) for (int[] p : tunnel.park()) add(p);
+            if (was && !is) { road.settle(); give(tunnel.park()); }
             if (was != is) parked(!is);
             if (!is && (was || now - savedAt >= PARK_SAVE_MS)) { savedAt = now; flush(true, Math.max(lastMs, activeMs)); remember(); }          // written at once, so that it is kept even if the ignition goes off right after P. Energy used while standing (heating) is kept too
             if (meter.distance >= compared) { compared = meter.distance + COMPARE; note("signals", "so far " + compare()); }
@@ -517,11 +539,13 @@ public final class Recorder implements LocationListener {
         if (ms < o.stop || (idling() ? off > 0 && (old || !"0".equals(prefs.getString("parked", ""))) : old)) {
             boolean keep = byHand || o.meter.distance >= TOO_SHORT;
             try { if (!keep) store.delete(o.id); store.closeAll(); } catch (RuntimeException e) { unsaved(e); }
-            note("signals", "unfinished trip closed, " + (keep ? "kept" : "not kept: under 300 m"));
+            note("signals", "unfinished trip closed, " + (keep ? "kept" : "not kept: under 300 m")); if (keep) later(o.id);
             send("trips", "{\"changed\":" + ms + "}"); return;       // the screen may have read the list before this
         }
         id = o.id; startMs = o.start; lastMs = activeMs = o.stop; meter = o.meter; energy = o.energy; energy.loss = loss; time = new Gear(o.driving);
         measured = meter.distance;
+        int had = 0; try { int[] all = soFar(); had = all.length / Store.POINT; again(all, 0); } catch (RuntimeException e) { Log.w(TAG, "points so far not read", e); }
+        road.begin(had);
         own = null; lit = false; dark = 0; compared = meter.distance + COMPARE; battery.start();
         String p = prefs.getString("energy", "");
         try { if (p.startsWith(id + ",")) energy.load(p.substring(p.indexOf(',') + 1)); } catch (RuntimeException e) { Log.w(TAG, "energy so far not read: " + e); }
@@ -561,7 +585,7 @@ public final class Recorder implements LocationListener {
         startMs = beforeMs.isEmpty() ? ms : beforeMs.peek();
         activeMs = lastMs = ms; count = made = 0; fresh.clear(); stored = null; time = new Gear(0); clockAt = energyAt = 0;
         heard = 0; heardAt = SystemClock.elapsedRealtime();
-        tunnel.close(); lit = false; dark = 0; parked(vehicle.gear() == Gear.P);
+        tunnel.close(); road.begin(0); lit = false; dark = 0; parked(vehicle.gear() == Gear.P);
         energy = new EnergyMeter(); energy.loss = loss; own = null; battery.start();
         home = justOn ? 0 : Double.NaN; compared = COMPARE; whole = justOn || vehicle.odometer() > 0 && vehicle.odometer() == vehicle.startOdometer();
         if (justOn) { energy.sinceStart(before()); startMs -= (long) (early() * 1000); }
@@ -579,13 +603,16 @@ public final class Recorder implements LocationListener {
     }
 
     private boolean record(TripMeter.Fix f, long ms) {
+        double driven = -meter.distance;
         if (!meter.feed(f)) return false;
+        driven += meter.distance;
         lastMs = ms;
         if (f.dark) { if (!f.guess) tunnel.follow(f); }
         else {
-            if (tunnel.open()) { for (int[] p : tunnel.join(f, late)) add(p); stored = null; redo = true; meter.distance += tunnel.gain; tunnel.gain = 0; note("tunnel", tunnel.report); tunnel.report = null; }
+            if (tunnel.open()) { road.settle(); give(tunnel.join(f, late)); stored = null; redo = true; meter.distance += tunnel.gain; driven += tunnel.gain; tunnel.gain = 0; note("tunnel", tunnel.report); tunnel.report = null; }
             if (tunnel.news) { tunnel.news = false; prefs.edit().putString("speed", tunnel.save()).apply(); }
         }
+        road.move(f, driven);
         // Keeps a point only after moving more than 8 m, after 3 m in a sharp turn (hairpins on a mountain road), or after 15 seconds
         double moved = stored == null ? 9 : TripMeter.metres(stored, f);
         boolean turning = stored != null && f.speed > 2 && Math.abs(Math.IEEEremainder(f.bearing - stored.bearing, 360)) >= 12;
@@ -593,11 +620,10 @@ public final class Recorder implements LocationListener {
         if ((still || moved < (turning ? 3 : 8)) && f.t - storedAt < 15) return true;
         if (!still) stored = f;
         storedAt = f.t;
-        int[] p = { (int) ((ms - startMs) / 1000), (int) Math.round(stored.lat * 1e6), (int) Math.round(stored.lon * 1e6),
-                Double.isNaN(meter.alt) ? Store.NO_ALT : (int) Math.round(meter.alt * 10), (int) Math.round(meter.speed * 100) };
+        int[] p = OnRoad.point((int) ((ms - startMs) / 1000), stored.lat, stored.lon, Double.isNaN(meter.alt) ? Store.NO_ALT : (int) Math.round(meter.alt * 10), (int) Math.round(meter.speed * 100));
         if (f.dark) tunnel.hold(p); else add(p);
-        made++;
-        if (listener != null) fresh.add(p.clone()); else fresh.clear();
+        road.add(p);
+        if (gear == Gear.P) road.settle();
         return true;
     }
 
@@ -622,7 +648,7 @@ public final class Recorder implements LocationListener {
     private void add(int[] p) {
         if (count == points.length) { if (count >= MOST) return; points = Arrays.copyOf(points, count * 2); }      // only while nothing can be written
         System.arraycopy(p, 0, points, count, Store.POINT);
-        count += Store.POINT;
+        count += Store.POINT; road.recorded(p);
         if (count % (CHUNK * Store.POINT) == 0) flush(true, lastMs);
     }
 
@@ -647,18 +673,79 @@ public final class Recorder implements LocationListener {
     private void finish(long stop) {
         if (meter == null) return;
         measure(gear == Gear.P);
-        for (int[] p : tunnel.park()) add(p);
+        road.settle(); for (int[] p : tunnel.park()) add(p);
         time.driving = Math.min(time.driving, Math.max(0, stop - startMs) / 1000.0);       // a car where the gear cannot be read: without the 10 minutes spent waiting for the end
         boolean keep = byHand || meter.distance >= TOO_SHORT;
         if (keep) flush(false, stop); else try { store.delete(id); } catch (RuntimeException e) { unsaved(e); }
         if (keep && !owes().isEmpty()) { owed = owes(); anew = 0; prefs.edit().putString("owed", owed).apply(); }
         with = "";
         signals("trip finished" + (byHand ? " by hand" : "") + (keep ? "" : ", not kept: under 300 m"));
-        note("signals", "trip " + compare());
+        note("signals", "trip " + compare()); note("signals", road.report());
+        if (keep && id > 0) try { store.place(id, 0, road.moved()); again(id, store.all(id)); } catch (RuntimeException e) { Log.w(TAG, "roads not saved", e); }
         meter = null; measured = idle.distance; energyAt = 0; id = -1; count = 0;
         tunnel.close(); battery.stop();
         send("trip", "{\"on\":false}");
         send("trips", "{\"changed\":" + wall() + "}");
+    }
+
+    /** The points of a tunnel go into the record. They have been corrected and are put on the roads again, together with some of those before them */
+    private void give(List<int[]> tunnel) {
+        int from = Math.max(0, road.count() - 50);
+        for (int[] p : tunnel) add(p);
+        if (!tunnel.isEmpty()) try { int[] all = soFar(); if (all.length == road.count() * Store.POINT) again(Arrays.copyOfRange(all, from * Store.POINT, all.length), from); } catch (RuntimeException e) { Log.w(TAG, "points so far not read", e); }
+    }
+    /** All recorded points of this drive, also those that are not written yet */
+    private int[] soFar() {
+        int[] all = store.all(id); int n = all.length;
+        all = Arrays.copyOf(all, n + count); System.arraycopy(points, 0, all, n, count);
+        return all;
+    }
+
+    /** What is done with the places Follow.whole has found, on the recorder's thread. maps = the maps they are from */
+    private interface Match { void got(int[] by, long maps); }
+    /** Puts these points on the roads as a whole: better than what can be known on the way. Done on another thread. got hears null if there is no map of that place */
+    private void match(final int[] all, final Match then) {
+        ways.post(new Runnable() { @Override public void run() {
+            long begun = SystemClock.elapsedRealtime(); final long maps = MapTiles.get((Application) app).state(); int[] got = null;
+            try { got = Follow.whole(all, roads()); } catch (RuntimeException | OutOfMemoryError e) { Log.w(TAG, "points not put on the roads", e); }
+            final int[] by = got; final long ms = SystemClock.elapsedRealtime() - begun;
+            rec.post(new Runnable() { @Override public void run() { if (by != null) note("signals", "roads: " + by.length / 2 + " points as a whole in " + ms + " ms"); then.got(by, maps); } });
+        } });
+    }
+    /** The same for points of the drive being recorded. from = the number of the first one */
+    private void again(int[] all, final int from) {
+        final TripMeter mine = meter;
+        match(all, new Match() { @Override public void got(int[] by, long maps) { if (by != null && meter == mine) { road.put(from, by); redo = true; } } });
+    }
+    /** The same for a finished drive. The result is kept, and the screen hears of it */
+    private void again(final long trip, int[] all) {
+        if (!matching.add(trip)) return;
+        match(all, new Match() { @Override public void got(int[] by, long maps) {
+            matching.remove(trip); if (by == null) return;
+            try { store.place(trip, maps, by); } catch (RuntimeException e) { Log.w(TAG, "roads not saved", e); return; }
+            send("road", "{\"id\":" + trip + "}");
+        } });
+    }
+
+    /** The same for the drive that ended with the ignition, once the head unit has started up. Whoever looks at it sooner has it done then (track) */
+    private void later(final long trip) {
+        rec.postDelayed(new Runnable() { @Override public void run() { try { if (store.placed(trip) == null) again(trip, store.all(trip)); } catch (RuntimeException e) { Log.w(TAG, "points not read", e); } } }, 60000);
+    }
+
+    /** The route as it is shown: every point at its place on the road, if it has one. For the drive being recorded also what is not written yet, and in a tunnel the points still being held, but not those that have no final place yet: they come with each position */
+    private String track(long trip) {
+        int[] all, by;
+        if (meter != null && trip == id) {
+            all = soFar(); by = road.moved(); int n = all.length; if (by.length / 2 != n / Store.POINT) by = new int[0]; List<int[]> held = tunnel.held();
+            all = Arrays.copyOf(all, n + held.size() * Store.POINT);
+            for (int[] p : held) { System.arraycopy(OnRoad.shown(p), 0, all, n, Store.POINT); n += Store.POINT; }
+            all = Arrays.copyOf(all, Math.max(0, n - road.waiting() * Store.POINT));
+        } else {
+            all = store.all(trip); Store.Placed p = store.placed(trip); boolean fits = p != null && p.by.length / 2 == all.length / Store.POINT; by = fits ? p.by : new int[0];
+            if (!fits || p.maps != MapTiles.get((Application) app).state()) again(trip, all.clone());
+        }
+        for (int i = 0; 2 * i < by.length && i < all.length / Store.POINT; i++) { all[i * Store.POINT + 1] += by[2 * i]; all[i * Store.POINT + 2] += by[2 * i + 1]; }
+        return Store.line(all, Math.max(1500, all.length / Store.POINT / 8));       // a very long drive keeps more points: with fewer, its line would cut the bends and leave the road
     }
 
     private static final long UNIT_MS = 2000;                // each reading leaves a line in the car's log
@@ -676,7 +763,7 @@ public final class Recorder implements LocationListener {
 
     /** No position. If the last place is known, it is sent along: starting in an underground garage, the screen still shows roughly where the car is. */
     private void lost() {
-        String[] at = place().split(",");
+        double[] on = lastFix == null ? null : road.now(); String[] at = (on == null ? place() : Math.round(on[0] * 1e6) + "," + Math.round(on[1] * 1e6)).split(",");
         send("pos", at.length < 2 ? "{\"fix\":false}" : "{\"fix\":false,\"lat\":" + at[0] + ",\"lon\":" + at[1] + "}");
     }
     private String place() { TripMeter.Fix f = lastFix; return f == null ? prefs.getString("at", "") : Math.round(f.lat * 1e6) + "," + Math.round(f.lon * 1e6); }
@@ -697,20 +784,25 @@ public final class Recorder implements LocationListener {
     private void position(TripMeter.Fix f, TripMeter m) {
         if (listener == null) return;
         try {
-            JSONObject o = new JSONObject().put("fix", true).put("lat", Math.round(f.lat * 1e6)).put("lon", Math.round(f.lon * 1e6)).put("kmh", r(m.speed * 3.6, 10))
+            double[] on = road.now();
+            JSONObject o = new JSONObject().put("fix", true).put("lat", Math.round((on == null ? f.lat : on[0]) * 1e6)).put("lon", Math.round((on == null ? f.lon : on[1]) * 1e6)).put("kmh", r(m.speed * 3.6, 10))
                     .put("acc", Math.round(f.accuracy));
             if (!Double.isNaN(m.alt)) o.put("alt", r(m.alt, 10));
             if (!Double.isNaN(f.bearing)) o.put("dir", Math.round(f.bearing));
             if (meter != null) {
-                JSONArray path = new JSONArray();
-                for (int[] p : fresh) for (int k = 0; k < p.length; k++) path.put(k == 3 && p[k] == Store.NO_ALT ? JSONObject.NULL : (Object) p[k]);
+                o.put("sec", (lastMs - startMs) / 1000).put("path", numbers(fresh)).put("made", made);
                 fresh.clear();
-                o.put("sec", (lastMs - startMs) / 1000).put("path", path).put("made", made);
+                if (road.waiting() > 0) o.put("open", numbers(road.open()));         // the points after them, whose places can still change
             }
             if (f.dark) o.put("guess", true);
             if (redo) { redo = false; o.put("redo", true); }
             send("pos", o.toString());
         } catch (JSONException e) { throw new RuntimeException(e); }
+    }
+
+    private static JSONArray numbers(List<int[]> points) {
+        JSONArray a = new JSONArray(); for (int[] p : points) for (int k = 0; k < Store.POINT; k++) a.put(k == 3 && p[k] == Store.NO_ALT ? JSONObject.NULL : (Object) p[k]);
+        return a;
     }
 
     /** Power in use now, kW. kw = everything together as a whole number, now = drivetrain, climate, electronics, battery care, charge = power coming in while charging (-1 if it cannot be read). Sent only when it changes. Empty if it cannot be read */
@@ -759,22 +851,11 @@ public final class Recorder implements LocationListener {
         } });
     }
 
-    private static void point(StringBuilder b, int[] p, int i) { for (int k = 0; k < Store.POINT; k++) b.append(b.length() > 1 ? "," : "").append(k == 3 && p[i + k] == Store.NO_ALT ? "null" : String.valueOf(p[i + k])); }
-
     private String answer(String what, String arg) throws Exception {
         switch (what) {
             case "trips": { JSONArray a = store.list(200); return a.toString(); }
             case "usage": return store.usage(Long.parseLong(arg));
-            case "track": {
-                long t = Long.parseLong(arg);
-                if (meter != null && t == id && count > 0) flush(true, lastMs);     // including the points not written yet
-                String s = store.track(t, 1500);
-                if (meter == null || t != id || count == 0 && tunnel.held().isEmpty()) return s;
-                StringBuilder b = new StringBuilder(s).deleteCharAt(s.length() - 1);        // also show what could not be written, and in a tunnel the points still being held
-                for (int i = 0; i < count; i += Store.POINT) point(b, points, i);
-                for (int[] p : tunnel.held()) point(b, p, 0);
-                return b.append(']').toString();
-            }
+            case "track": return track(Long.parseLong(arg));
             case "delete": if (Long.parseLong(arg) != id) store.delete(Long.parseLong(arg)); return "1";
             case "startTrip": if (meter == null && lastFix != null) { hold = false; before.clear(); beforeMs.clear(); rest.clear(); justOn = false; begin(wall()); byHand = true; prefs.edit().putString("hand", String.valueOf(id)).apply(); summary(); return "1"; } return "0";
             case "stopTrip": if (meter == null) return "0"; hold = byHand = true; stillMs = 0; finish(Math.max(lastMs, wall())); return "1";
