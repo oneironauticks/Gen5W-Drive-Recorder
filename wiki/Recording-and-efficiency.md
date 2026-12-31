@@ -18,16 +18,22 @@ This switch on the Drive screen decides what happens while the car stands in P. 
 Leave it on if you want the efficiency to match the instrument cluster, which also counts idling. You can change the switch during a drive, and the efficiency is then worked out again for the whole drive.
 
 ## How efficiency is counted
-The app divides the distance by the energy the car reports for the motors, climate, electronics and battery care. Energy recovered by braking is subtracted, and charging isn't counted.
+To match the instrument cluster, the app divides the distance by the energy that has left the battery. Energy recovered by braking is subtracted, and charging isn't counted.
 
-The car's figure for the motors leaves out what is lost between the battery and the motors. The cluster counts that loss, so the app adds it: 7% of the energy the motors use for driving, to begin with.
+During a recording, the app reads the battery's voltage and current from the values the stock system passes around in the head unit, and adds up the energy from them.
 
-While you drive, the number can differ slightly from the one on the instrument cluster. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. The app also uses the difference to correct the 7% for the next drive. The 7% was measured on two city drives of 18 km, so on other roads the number can be a few percent off at first.
+- It only listens. It sends nothing to the car and changes no stock files.
+- If the head unit gets so busy that the app can't keep up, the app stops listening so the stock system doesn't have to wait for it. It tries again a minute later, and listens at most three times in one drive.
+- It listens only on the firmware listed under [Tested head units](../#tested-head-units).
+
+When it can't listen, the app uses what the car reports for the motors, climate, electronics and battery care. Added up, those figures are slightly different from what leaves the battery. So the app adds 5% of the energy the motors use for driving and 4.5 Wh for every minute out of P, and takes 14% off the electronics. These corrections come from three city drives, so on other roads the number can be a few percent off.
+
+While you drive, the number can differ slightly from the one on the instrument cluster. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. If the app couldn't listen on that drive, it also uses the difference to correct the 5% for the next one.
 
 In History, the title above the efficiency tells you which one you are looking at:
 
 - "From cluster" is the final number from the instrument cluster.
-- "From app" is the app's own calculation.
+- "From app" is the number the app worked out itself.
 
 A drive keeps the app's number in these cases:
 

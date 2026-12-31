@@ -27,7 +27,7 @@ Keep the whole folder. The build tool in `native` also uses `android` and `licen
 | `native` | The app's screens, the build tool `drive.py` and the NEMESIS package |
 | `android` | The recording code and the list of maps |
 | `licenses` | The license texts that go into the app |
-| `docs/pictures` | The screenshots in the README and the drawing of the app icon |
+| `docs/pictures` | The screenshots in the README and the wiki, and the drawing of the app icon |
 | `wiki` | A copy of these pages |
 | `map` | The maps you download. The build tool creates this folder |
 

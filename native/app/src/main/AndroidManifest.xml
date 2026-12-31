@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- read maps brought on a USB drive (MapFiles.usb). On 4.4, /storage cannot be seen without this permission -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <!-- read what the instrument cluster is told about the route, for the guidance on the map (ClusterLog). Given at installation (post.sh) -->
+    <uses-permission android:name="android.permission.READ_LOGS" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <application android:icon="@drawable/icon" android:label="@string/app" android:allowBackup="false" android:hardwareAccelerated="true">
         <uses-library android:name="automotive" android:required="false" />
@@ -23,6 +25,8 @@
             </intent-filter>
         </activity>
         <service android:name="com.oneironauticks.driverecorder.RecorderService" android:exported="false" />
+        <!-- In its own process, so that nothing else in the app can hold it up (BatteryService) -->
+        <service android:name="com.oneironauticks.driverecorder.BatteryService" android:process=":listen" android:exported="false" />
         <receiver android:name="com.oneironauticks.driverecorder.RecorderService$Boot">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>

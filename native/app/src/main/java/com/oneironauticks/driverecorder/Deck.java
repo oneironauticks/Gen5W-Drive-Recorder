@@ -45,7 +45,7 @@ final class Deck {
     static long now() { return fixed > 0 ? fixed : System.currentTimeMillis(); }
 
     final Live v = new Live();
-    final Hud.Speed speed; final Hud.Numbers numbers; final Hud.Power power; final Hud.Tools tools; final Rail rail; final Trips list; final Trend trend; final Blank blank; final Share share; final Legal legal; final Shelf shelf; final Depot depot; final Order order; final Shelf.Offer offer;
+    final Hud.Speed speed; final Hud.State state; final Hud.Numbers numbers; final Hud.Power power; final Hud.Tools tools; final Rail rail; final Trips list; final Trend trend; final Blank blank; final Share share; final Legal legal; final Shelf shelf; final Depot depot; final Order order; final Shelf.Offer offer; final Guide guide;
     /** from the bottom up */
     final Hud[] all;
     int page;
@@ -60,8 +60,8 @@ final class Deck {
 
     Deck(Ground g, final Host host, Skin s, int zoom, int mode, String folded, boolean auto, int period) {
         ground = g; this.host = host; foldL = folded.contains("l"); foldR = folded.contains("r");
-        speed = new Hud.Speed(s, v); numbers = new Hud.Numbers(s, v, host); power = new Hud.Power(s, v); tools = new Hud.Tools(s, v); rail = new Rail(s, v); list = new Trips(s, v); trend = new Trend(s, v, host); blank = new Blank(s, v); share = new Share(s, v, host); legal = new Legal(s, v, host); shelf = new Shelf(s, v); depot = new Depot(s, v); order = new Order(s, v); offer = new Shelf.Offer(s, v);
-        all = new Hud[] { blank, trend, share, legal, tools, speed, offer, shelf, depot, order, numbers, power, list, rail };
+        speed = new Hud.Speed(s, v); state = new Hud.State(s, v); numbers = new Hud.Numbers(s, v, host); power = new Hud.Power(s, v); tools = new Hud.Tools(s, v); rail = new Rail(s, v); list = new Trips(s, v); trend = new Trend(s, v, host); blank = new Blank(s, v); share = new Share(s, v, host); legal = new Legal(s, v, host); shelf = new Shelf(s, v); depot = new Depot(s, v); order = new Order(s, v); offer = new Shelf.Offer(s, v); guide = new Guide(s, v);
+        all = new Hud[] { blank, trend, share, legal, guide, state, tools, speed, offer, shelf, depot, order, numbers, power, list, rail };
         tools.mode = mode; tools.map = false; rail.auto = numbers.auto = auto; trend.period = period;
         g.zoom(zoom); g.mode(mode);
         changed();
@@ -85,9 +85,9 @@ final class Deck {
         tools.place(map && !over, 0, 0, w, h); tools.left = left; tools.right = right; tools.foldL = foldL; tools.foldR = foldR; tools.past = page == PAST; tools.chart = chart; tools.brief = swap() && !more && list.marked == null ? list.picked : null;
         numbers.place(map && !over && !foldR && !chart, w - panel - edge, Hud.EDGE, panel, tall);
         power.place(numbers.on && page == DRIVE, numbers.x + 30, Hud.EDGE + numbers.energy(), slim ? Hud.Power.THIN : Hud.Power.WIDE, slim ? Hud.Power.THICK : Hud.Power.TALL);
-        speed.place(page == DRIVE, left, Hud.EDGE, Math.max(300, w - left - right - 260), 160);
+        speed.place(page == DRIVE, tools.side() - 12 - Hud.Speed.WIDE, Hud.Tools.BELOW, Hud.Speed.WIDE, Hud.Speed.TALL);
         if (page == TREND && trend.turned()) count();
-        maps(); ground.size((int) full, (int) h, (int) left, (int) (right + full - w), tools.brief == null ? 0 : Hud.Tools.BRIEF); ground.sleep(!map || over);       // the window of the map stays and only its center moves: making it again would leave it black for a while
+        lead(); maps(); ground.size((int) full, (int) h, (int) left, (int) (right + full - w), tools.brief == null ? 0 : Hud.Tools.BRIEF); ground.sleep(!map || over);       // the window of the map stays and only its center moves: making it again would leave it black for a while
         host.arrange(); changed(); host.redraw(null);
     }
 
@@ -98,10 +98,18 @@ final class Deck {
         return atlas == null ? Words.say("지도 정보를 읽는 중", "Reading map information") : atlas.problem.isEmpty() ? Words.say("현재 위치를 찾으면 이 지역의 지도가 나옵니다", "The map for this area appears once the app finds your location") : Words.say("이 지역은 아직 지도가 없습니다. 주행은 지도 없이도 기록됩니다", "There is no map for this area. Your drives are still recorded");
     }
 
+    /** The guidance box in the top left corner of the map, and below it what is going on (State), clear of the handle. The height of the box goes by what came. true if it appeared, went or changed its height */
+    private boolean lead() {
+        boolean on = page == DRIVE && tools.on && v.turn != null && !v.valetOn, was = guide.on; float tall = guide.h, wide = w < Hud.SLIM ? Guide.THIN : Guide.WIDE;
+        guide.place(on, tools.left, Hud.EDGE, wide, on ? guide.lay(wide) : tall);
+        float y = on ? Hud.EDGE + guide.h + 10 : Hud.EDGE; state.place(page == DRIVE, tools.left + (y + Hud.State.TALL > h / 2 - 56 ? 36 : 0), y, w < Hud.SLIM ? wide : Hud.State.WIDE, Hud.State.TALL);
+        return on != was || tall != guide.h;
+    }
+
     // ---- managing maps ----
     /** Brings the panel of the map screen and the notice on the drive screen up to date. true if a place or size changed */
     private boolean maps() {
-        boolean chart = page == MAP && !legal.open(), ask = page == DRIVE && share.t == null && !v.valetOn && v.fix && Shelf.Offer.wanted(atlas); float was = shelf.h + (shelf.on ? 10000 : 0) + (offer.on ? 20000 : 0) + offer.w * 7 + offer.h * 13;
+        boolean chart = page == MAP && !legal.open(), ask = page == DRIVE && share.t == null && !v.valetOn && !guide.on && v.fix && Shelf.Offer.wanted(atlas); float was = shelf.h + (shelf.on ? 10000 : 0) + (offer.on ? 20000 : 0) + offer.w * 7 + offer.h * 13;
         int wide = Shelf.wide(w); boolean kept = chart && depot.open && atlas != null; if (chart) chart = !none() && !kept;
         shelf.place(chart, w - wide - Hud.edge(w), Hud.EDGE, wide, chart ? shelf.lay(atlas, wide, h - 2 * Hud.EDGE) : shelf.h); for (Hud x : new Hud[] { depot, order }) x.place(kept && order.open == (x == order), w - wide - Hud.edge(w), Hud.EDGE, wide, h - 2 * Hud.EDGE); if (kept) { depot.lay(atlas); order.lay(atlas); }
         float[] box = ask ? offer.lay(atlas, w - tools.left - tools.right - 190) : new float[] { offer.w, offer.h }; offer.place(ask, tools.left, h - (tools.tight() ? 160 : 88) - box[1], box[0], box[1]);
@@ -162,7 +170,8 @@ final class Deck {
             if (v.fix != wasFix) { remap(); host.redraw(tools); }
             if (v.note != null) { if (noted == 0) noted = now; else if (v.on || now - noted > NOTE_MS) v.note = null; }
         }
-        tell(power); tell(speed);
+        if (type.equals("guide") && lead()) { maps(); host.arrange(); guide.shown = null; }
+        tell(power); tell(speed); tell(state); tell(guide);
         if (again) { final long id = v.id; host.ask("track", String.valueOf(id), new Answer<int[]>() { @Override int[] read(String t) { return Trip.points(t); } @Override void got(int[] a) { merged(id, a); } }); }
         if (page == DRIVE && (v.n > 1) != tools.whole) changed();
     }
@@ -283,7 +292,7 @@ final class Deck {
             case "whole": ground.seeWhole(); break;
             case "foldl": case "foldr": if (swap() && name.equals("foldr")) { more = !more; layout(); return; }          // this belongs to the time the panel is open, so it is not saved
                 if (name.equals("foldl")) foldL = !foldL; else foldR = !foldR; host.save("fold", (foldL ? "l" : "") + (foldR ? "r" : "")); layout(); break;
-            case "trip": { final boolean stop = v.on; host.ask(stop ? "stopTrip" : "startTrip", "", new Answer<String>() { @Override String read(String t) { return t; } @Override void got(String t) { if (stop && t.equals("1")) { v.note = Words.say("지난 기록에 저장했습니다", "Saved to History"); noted = 0; tell(speed); } } }); break; }
+            case "trip": { final boolean stop = v.on; host.ask(stop ? "stopTrip" : "startTrip", "", new Answer<String>() { @Override String read(String t) { return t; } @Override void got(String t) { if (stop && t.equals("1")) { v.note = Words.say("지난 기록에 저장했습니다", "Saved to History"); noted = 0; tell(state); } } }); break; }
             case "auto": rail.auto = numbers.auto = !rail.auto; host.save("auto", rail.auto ? "1" : "0"); host.redraw(rail); live(); break;
             case "idle": tools.idle = !tools.idle; host.save("idle", tools.idle ? "1" : "0"); break;
             case "trash": mark(new HashSet<>(Collections.singleton(list.picked.id))); return;                // starting with the one on the screen. More can be chosen in the list

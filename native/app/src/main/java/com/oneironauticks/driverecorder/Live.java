@@ -26,12 +26,21 @@ final class Live extends Trip {
     boolean unsaved;
     /** A message shown for a moment (just saved). null if there is none */
     String note;
+    /** What the guidance on the cluster says. null while there is no guidance */
+    Turn turn;
+    /** From the stock map (Cluster.limit): the speed limit of this road, 0 if unknown. The kind of the camera ahead, 0 without one, and how far it is, empty if unknown */
+    int limit, camera; String away = "";
+    static final int SPEED = 1, LIGHT = 6, BOTH = 5;
+    /** The stock map warns that the car is too fast for the camera */
+    boolean fast;
     private long made = -1;
 
     /** Takes in a signal. true if the route has to be fetched again: Recorder.ask("track", id), then merge */
     boolean take(String type, JSONObject o) {
         if (type.equals("speed")) kmh = o.optDouble("kmh", -1);
         else if (type.equals("power")) { JSONArray a = o.optJSONArray("now"); kw = a == null ? NONE : 0; if (a != null) for (int i = 0; i < 4; i++) kw += now[i] = a.optDouble(i, NONE); charge = o.optDouble("charge", NONE); }
+        else if (type.equals("guide")) turn = Turn.of(o);
+        else if (type.equals("limit")) { limit = o.optInt("limit"); camera = o.optInt("camera"); fast = o.optBoolean("fast"); away = o.has("far") ? o.optString("far") + " " + o.optString("unit") : ""; }
         else if (type.equals("trip")) return trip(o);
         else if (type.equals("pos")) return pos(o);
         return false;

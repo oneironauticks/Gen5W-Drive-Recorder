@@ -6,6 +6,8 @@
 APP=@APP_ID@
 LOG=/data/nemesis/logs/$APP; mkdir -p $LOG; exec >>$LOG/install.log 2>&1
 echo "== install"
+# For the guidance on the map (ClusterLog.java). First of all, because an app that already runs gets nothing from it
+/system/bin/pm grant "$APP" android.permission.READ_LOGS
 # Two folders for maps, as in MapFiles.java: a map goes to the storage chosen in the app (WANT), or else to the one with more room left. Both partitions are 1 GiB, and other software uses them too.
 HOME_=/data/data/$APP/files/maps; KEEP_HOME=100          # MB left free there
 BIG=/oem_data/$APP; KEEP_BIG=200

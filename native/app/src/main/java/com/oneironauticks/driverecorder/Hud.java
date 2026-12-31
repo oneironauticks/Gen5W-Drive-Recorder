@@ -68,7 +68,7 @@ abstract class Hud {
         c.drawBitmap(plate, x, y, null);
     }
     void stamp(Canvas c, float w, float h) { }
-    /** The indigo panel (contour pattern) and the sheet on top of it */
+    /** The indigo panel (contour pattern) and the sheet on top of it, from top down. No sheet if top = h */
     final void panel(Canvas c, float w, float h, float top) {
         Paint p = s.p;
         p.setShader(new LinearGradient(w * .2f, 0, w * .8f, h, s.fill0, s.fill1, Shader.TileMode.CLAMP)); p.setColor(0xffffffff); p.setStyle(Paint.Style.FILL); c.drawRoundRect(new RectF(0, 0, w, h), 40, 40, p); p.setShader(null);
@@ -77,7 +77,7 @@ abstract class Hud {
         for (float[] k : CONTOUR) { if (Math.min(k[0], k[1]) > top) break; Path land = new Path(); land.moveTo(-20, k[0]); land.cubicTo(90, k[1], 150, k[2], 270, k[3]); land.cubicTo(390, 2 * k[3] - k[2], 460, k[4], 600, k[5]); c.drawPath(land, p); }
         p.setStyle(Paint.Style.FILL);
         c.restore();
-        s.box(c, 8, top, w - 16, h - 8 - top, 32, s.face);
+        if (top < h) s.box(c, 8, top, w - 16, h - 8 - top, 32, s.face);
     }
     private static final float[][] CONTOUR = { { 30, -40, 80, 16, -60, 10 }, { 74, 8, 118, 60, -7, 54 }, { 118, 56, 156, 104, 46, 98 }, { 162, 104, 194, 148, 99, 142 }, { 206, 152, 232, 192, 152, 186 }, { 250, 200, 270, 236, 205, 230 }, { 294, 248, 308, 280, 258, 274 }, { 338, 296, 346, 324, 311, 318 } };
     /** Choice buttons: a light background on indigo, only the chosen one white. Named name0, name1, ... */
@@ -97,10 +97,11 @@ abstract class Hud {
         s.text(c, text, x + 28, y + 38, 22, Skin.MEDIUM, ink); spot(name, x, y, wide, 60, 5); return x;
     }
     /** The name in a row of a list: smaller if it is long, and cut if even that is not enough (letters smaller still are hard to read in the car). Returns its end */
-    final float fit(Canvas c, String name, float x, float y, float most, int color) {
-        float k = Math.min(1, most / s.width(name, 22, Skin.MEDIUM));
-        if (k < 0.75f) { k = 0.75f; while (name.length() > 1 && k * s.width(name + "...", 22, Skin.MEDIUM) > most) name = name.substring(0, name.length() - 1); name = name.trim() + "..."; }
-        return s.text(c, name, x, y, 22 * k, Skin.MEDIUM, color);
+    final float fit(Canvas c, String name, float x, float y, float most, int color) { return fitted(c, name, x, y, most, 22, color); }
+    final float fitted(Canvas c, String name, float x, float y, float most, float size, int color) {
+        float k = Math.min(1, most / s.width(name, size, Skin.MEDIUM));
+        if (k < 0.75f) { k = 0.75f; while (name.length() > 1 && k * s.width(name + "...", size, Skin.MEDIUM) > most) name = name.substring(0, name.length() - 1); name = name.trim() + "..."; }
+        return s.text(c, name, x, y, size * k, Skin.MEDIUM, color);
     }
     /** The mark on the map of this place. Returns its width */
     final float near(Canvas c, float x, float y, boolean seen) {
@@ -121,24 +122,45 @@ abstract class Hud {
         spot(name, x, mid - 48, 32, 96, 22);
     }
 
-    /** Cluster speed and what is going on now */
+    /**
+     * Cluster speed: a small card on the right of the map, away from the road ahead. Below the number the speed limit and the camera ahead, while the stock map tells them (Live.limit).
+     */
     static final class Speed extends Hud {
+        static final int WIDE = 124, TALL = 312; private static final int WHITE = 0xffffffff;
         Speed(Skin s, Live v) { super(s, v); }
         /** while charging the car stands still, so the power coming in takes the place of a speed that is always 0 */
         private String big() { return !Double.isNaN(v.charge) ? v.charge < 0 ? "--" : fixed(v.charge, v.charge < 99.95 ? 1 : 0) : v.speed() < 0 ? "" : String.valueOf(v.speed()); }
-        @Override String said() { return big() + "|" + v.on + "|" + Words.state(v); }
+        @Override String said() { return big() + "|" + !Double.isNaN(v.charge) + "|" + v.fast + "|" + v.limit + "|" + v.camera + "|" + v.away; }
         @Override void paint(Canvas c) {
-            boolean plug = !Double.isNaN(v.charge), more = plug && v.note == null; String big = big(), text = Words.state(v), unit = plug ? "kW" : Units.now.speed;
-            if (big.isEmpty() && text.isEmpty()) return;
-            float number = big.isEmpty() ? 0 : s.width(big, 104, Skin.BOLD), at = 26 + (v.on ? 22 : 0) + (more ? 32 : 0), wide = Math.max(big.isEmpty() ? 0 : number + 78, text.isEmpty() ? 0 : s.width(text, 22, Skin.PLAIN) + at - 26);
-            float all = Math.min(w - 2, Math.max(224, wide + 52)), tall = (big.isEmpty() ? 26 : 128) + (text.isEmpty() ? 0 : 30);
-            s.sheet(c, 0, 0, all, tall, 36);
-            if (!big.isEmpty()) { s.text(c, big, 21, 97, 104, Skin.BOLD, s.title); s.text(c, unit, 21 + number + 10, 97, 24, Skin.PLAIN, s.line1); }
-            if (text.isEmpty()) return;
-            float y = tall - 26;
-            if (v.on) s.dot(c, 32, y - 8, 6, s.rec);
-            if (more) s.icon(c, Skin.EV, at - 34, y - 21, 26, 1.9f, s.ink);
-            s.text(c, text, at, y, 22, Skin.PLAIN, s.line1);
+            boolean go = Double.isNaN(v.charge), limit = go && v.limit > 0, away = go && !v.away.isEmpty(); String big = big(), unit = go ? Units.now.speed : "kW"; String[] kind = !go || v.camera == 0 ? new String[0] : s.wrap(Words.camera(v.camera), 19, Skin.MEDIUM, w - 28);
+            float mid = w / 2, y = big.isEmpty() ? 8 : 94, tall = y + (limit ? 92 : 0) + (away ? 40 : 0) + (kind.length > 0 ? 18 + 22 * kind.length : 0) + 4;
+            if (tall < 20) return;
+            s.sheet(c, 0, 0, w, tall, 34);
+            if (!big.isEmpty()) { s.center(c, big, mid, 62, 60 * Math.min(1, (w - 20) / s.width(big, 60, Skin.BOLD)), Skin.BOLD, go && v.fast ? s.rec : s.title); s.center(c, unit, mid, 85, 18, Skin.PLAIN, s.line1); }
+            if (limit) { sign(c, mid, y + 42); y += 92; }
+            if (away) { s.box(c, 8, y, w - 16, 36, 18, s.stop); s.center(c, v.away, mid, y + 26, 22, Skin.BOLD, WHITE); y += 40; }
+            if (kind.length > 0) s.box(c, 8, y, w - 16, 14 + 22 * kind.length, 18, s.warmer);
+            for (int i = 0; i < kind.length; i++) s.center(c, kind[i], mid, y + 25 + 22 * i, 19, Skin.MEDIUM, s.onWarm);
+        }
+        /** The road sign. With a traffic light in it if the camera watches one */
+        private void sign(Canvas c, float x, float y) {
+            boolean light = v.camera == Live.LIGHT || v.camera == Live.BOTH; String n = String.valueOf(v.limit);
+            s.dot(c, x, y, 42, 0xffd8322f); s.dot(c, x, y, 34, s.night ? 0xfff5f3ff : WHITE); s.center(c, n, x, y + (light ? 21 : 13), n.length() > 2 ? 32 : 38, Skin.BOLD, 0xff17142b);
+            if (light) { s.box(c, x - 18, y - 25, 36, 14, 7, 0xff17142b); s.dot(c, x - 10, y - 18, 4, 0xfff0544f); s.dot(c, x, y - 18, 4, 0xffffc53d); s.dot(c, x + 10, y - 18, 4, 0xff3ecf8e); }
+        }
+    }
+
+    /** What is going on (Words.state), in the top left corner of the map or below the guidance box. Two lines where one would reach our own position. Nothing while there is nothing to tell */
+    static final class State extends Hud {
+        static final int WIDE = 440, TALL = 76;
+        State(Skin s, Live v) { super(s, v); }
+        @Override String said() { return Words.state(v); }
+        @Override void paint(Canvas c) {
+            String t = said(); if (t.isEmpty()) return;
+            boolean plug = !Double.isNaN(v.charge) && !v.unsaved && v.note == null; float at = plug ? 54 : 24, wide = 0;
+            String[] l = s.wrap(t, 22, Skin.PLAIN, w - at - 24); for (String x : l) wide = Math.max(wide, s.width(x, 22, Skin.PLAIN));
+            s.sheet(c, 0, 0, at + wide + 24, 20 + 28 * l.length, 24); for (int i = 0; i < l.length; i++) s.text(c, l[i], at, 32 + 28 * i, 22, Skin.PLAIN, s.line1);
+            if (plug) s.icon(c, Skin.EV, 22, 11, 26, 1.9f, s.ink);
         }
     }
 
@@ -419,8 +441,8 @@ abstract class Hud {
         @Override void paint(Canvas c) {
             float r = w - right, wide;
             if (chart) { where(c); String t = Legal.title(); wide = s.width(t, 22, Skin.MEDIUM) + 76; button(c, "legal", r - wide, EDGE, wide, Skin.PAGE, t); } else if (past) saved(c, r); else { if (v.on || v.fix) split(c, r, v.on); idling(c, r); }
-            if (!chart) { if (marks < 0) handle(c, "foldl", left - 8, h / 2, foldL); if (marks < 0 || w >= SLIM) handle(c, "foldr", foldR && w >= SLIM ? w - STOCK : r - 24, h / 2, !foldR); }
-            if (v.valetOn) { s.center(c, Words.say("발레 모드에서는 경로를 표시하지 않습니다", "The route is hidden in valet mode"), (r + left) / 2, h / 2 + 9, 26, Skin.PLAIN, s.line1); return; }
+            if (!chart) { if (marks < 0) handle(c, "foldl", left - 8, h / 2, foldL); if (marks < 0 || w >= SLIM) handle(c, "foldr", side(), h / 2, !foldR); }
+            if (v.valetOn) { s.center(c, Words.say("발레 모드에서는 경로를 표시하지 않습니다", "The route is hidden in valet mode"), (left + (chart ? r : side() - 12 - Speed.WIDE)) / 2, h / 2 + 9, 26, Skin.PLAIN, s.line1); return; }
             scale(c);
             float up = tight() ? 72 : 0;
             if (!past) { String view = Words.view(mode); button(c, "view", left + (up > 0 ? 0 : 303), h - 76 - up, s.width(view, 22, Skin.MEDIUM) + 76, mode == Ground.NORTH ? Skin.NORTH : mode == Ground.AHEAD ? Skin.AHEAD : Skin.DEEP, view); }
@@ -431,10 +453,14 @@ abstract class Hud {
                 button(c, me ? "me" : "whole", r - wide, h - 126, wide, me ? Skin.LOCATE : Skin.WHOLE, t);
             }
         }
+        /** Where the map is free below the record button and the switch */
+        static final int BELOW = EDGE + 152;
         /** How much more room the map leaves at the top while the one-line summary (bottom end 120) is up: the marks at the ends of the route (40 high) stay clear of the card */
         static final int BRIEF = 45;
         /** Where the handle goes when the right side is folded (from the right end of the window). Left of the button that opens the stock panel (edge), clear of its touch margin */
         static final int STOCK = 134;
+        /** Left end of the handle on the right */
+        float side() { return foldR && w >= SLIM ? w - STOCK : w - right - 24; }
         /** scale, view and speed colors do not all fit in the bottom row: the view goes above the scale */
         boolean tight() { return !past && w - right - left < 303 + s.width(Words.view(mode), 22, Skin.MEDIUM) + 76 + 12 + legend(FULL); }
         /** the map screen: says so when it is not showing where we are */

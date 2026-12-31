@@ -87,7 +87,7 @@ final class Store extends SQLiteOpenHelper {
         } finally { c.close(); }
     }
     private static EnergyMeter energy(Cursor c) {
-        EnergyMeter e = new EnergyMeter();
+        EnergyMeter e = new EnergyMeter(); double t = real(c, 12); if (t > 0) e.driving = t;
         e.used = real(c, 13); e.total = real(c, 14); e.motor = real(c, 15); e.regen = real(c, 16); e.climate = real(c, 17); e.elec = real(c, 18); e.battery = real(c, 19);
         e.remain0 = real(c, 20); e.remain = real(c, 21); e.soc0 = real(c, 22); e.soc = real(c, 23);
         return e;
@@ -95,7 +95,7 @@ final class Store extends SQLiteOpenHelper {
     /**
      * Gives a finished drive the final efficiency of the cluster (Vehicle.last). The energy used follows from it, so that every screen shows the same number. Returns a line for the log with what was measured, or null if there is no such drive.
      * ids = one drive, or several (1+2) the cluster counted as one: each of them gets the number. If it is far from what was measured over all of them, it belongs to something else and they stay as they are.
-     * loss learns from it, so that the next drive shows the number of the cluster on the way already. Not from a drive with charging on the way.
+     * loss learns from it, so that the next drive shows the number of the cluster on the way already. Not from a drive with charging on the way, or one where the battery was heard: there the counters did not make the number.
      */
     String confirm(String ids, double eff, EnergyMeter.Loss loss) {
         SQLiteDatabase d = getWritableDatabase(); String which = " WHERE open = 0 AND id IN (" + ids.replace('+', ',') + ")";
@@ -116,17 +116,16 @@ final class Store extends SQLiteOpenHelper {
     private static String two(double v) { return Double.isNaN(v) || Double.isInfinite(v) ? "none" : String.valueOf(Math.round(v * 100) / 100.0); }
     /**
      * Once after the update: works out the energy of older drives in the way it is counted now (EnergyMeter). Up to 1.0.4 it was distance / the efficiency the car sends, and that one belongs to the drive before.
-     * The first builds of 1.0.5 left out the loss. If their number is below the sum of the items, something was taken off, for P or for charging on the way: it stays.
+     * 1.0.5 had no part for the time and another share of the loss (was). Its numbers move by the difference only, so that what was taken off for P or for charging stays off.
      */
-    void mend() {
+    void mend(double was) {
         SQLiteDatabase d = getWritableDatabase();
         Cursor c = d.rawQuery("SELECT * FROM trip WHERE method IN ('cluster', 'items', '" + Recorder.IDLE + "')", null);
         try {
             while (c.moveToNext()) {
-                EnergyMeter e = energy(c); boolean old = "cluster".equals(c.getString(c.getColumnIndex("method")));
-                if (!old && e.used < e.parts() - 1) continue;
-                e.count(); if (e.by.isEmpty()) continue;
-                ContentValues v = new ContentValues(); v.put("used", e.used); if (old) v.put("method", e.by);
+                EnergyMeter e = energy(c); boolean old = "cluster".equals(c.getString(c.getColumnIndex("method"))); double had = e.used;
+                e.count(); if (e.by.isEmpty() || !old && !e.by.equals("items")) continue;
+                ContentValues v = new ContentValues(); v.put("used", old ? e.used : e.used + had - e.plain(was)); if (old) v.put("method", e.by);
                 d.update("trip", v, "id=" + c.getLong(c.getColumnIndex("id")), null);
             }
         } finally { c.close(); }
