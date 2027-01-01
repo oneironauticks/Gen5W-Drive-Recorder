@@ -344,7 +344,7 @@ final class Ground {
     /** Number of draws since last time and the longest gap. Logged every 1 minute */
     String report() {
         int n = Names.count - names, r = Trail.count - routes; names += n; routes += r;
-        String s = "map: " + frames + " frames of " + Math.round(me.cost) + " ms, longest gap " + worst + " ms, " + loaded + " tiles, " + n + " label passes, " + r + " route passes, " + Trail.chip + ", " + (mode == DEEP ? "3D" : mode == AHEAD ? "heading up" : "north up");
+        String s = "map: " + frames + " frames of " + Math.round(me.cost) + " ms, longest gap " + worst + " ms, " + loaded + " tiles, " + n + " label passes, " + r + " route passes, " + Trail.chip + ", " + (mode == DEEP ? "3D" : mode == AHEAD ? "heading up" : "north up") + ", zoom " + Math.round(z * 10) / 10.0;
         frames = worst = 0; return s;
     }
 }

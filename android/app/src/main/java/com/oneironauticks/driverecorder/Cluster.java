@@ -22,7 +22,7 @@ final class Cluster {
     private static final int LOGGED = 64;                // bytes of a message in the log. Names and lanes can be longer, and are cut there
     private static final int SILENT = 30;                // x 100 m driven without a word about the turn. Standing does not count: some phones say nothing then, for minutes
     private static final int MORE = 30;                  // m. If the way to the turn grows by more than this, it is another turn
-    private static final int FAR = 2000, STALE_MS = 3000;       // m from which on a camera is not ahead yet, and how long a word about it counts while driving
+    private static final int FAR = 2000, NEAR = 50, STALE_MS = 3000;       // m: farther than FAR a camera is not ahead yet, closer than NEAR it can be the one just passed. How long a word about it counts while driving
     private static final String[] UNITS = { "m", "km", "mi", "ft", "yd" }; private static final double[] METERS = { 1, 1000, 1609.344, .3048, .9144 };
     private static final int[] TO = { 0, 0, 45, 90, 135, -180, -135, -90, -45 };         // degrees of the arrows on a lane, 1 to 8
 
@@ -32,6 +32,7 @@ final class Cluster {
     private final Set<Integer> known = new HashSet<>(); private String news = "";
     boolean limits;                                      // only where these signals have been seen on the road (Recorder.guidance)
     private int limit, camera, off, from, steps; private boolean fast, heard; private long heardAt;        // off, from = m to the camera now and when it was first told, steps = how often that got shorter
+    private int seen, gone; private long goneAt;         // the camera at the last look, the one that was passed last, and when
     private final Set<String> kinds = new HashSet<>(); private int marks = 300;      // lines about limits and cameras that may still go into the log
 
     /** One line of the log. true if it was about the route */
@@ -95,7 +96,7 @@ final class Cluster {
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < b[9]; i++) {
             int a = 27 + 3 * i;
-            if (a + 3 > end || b[11 + i] < 1 || b[11 + i] > 2 || Math.max(b[a], Math.max(b[a + 1], b[a + 2])) >= TO.length) { first(0x400, "lanes that cannot be read, " + b[9]); return ""; }
+            if (a + 3 > end || b[11 + i] < 1 || b[11 + i] > 2 || Math.max(b[a], Math.max(b[a + 1], b[a + 2])) >= TO.length) return odd(end);
             s.append(i == 0 ? "[" : ",[").append(b[11 + i] - 1);
             for (int k = a; k < a + 3; k++) if (b[k] > 0) s.append(',').append(TO[b[k]]);
             s.append(']');
@@ -103,6 +104,9 @@ final class Cluster {
         if (s.length() > 0) first(0x401, "lanes");
         return s.toString();
     }
+
+    /** Written down once for each number of lanes, as they came, to find out what they mean. There are no names in them */
+    private String odd(int end) { StringBuilder s = new StringBuilder("lanes that cannot be read, ").append(b[9]).append(':'); for (int i = 10; i < end; i++) s.append(' ').append(Integer.toHexString(b[i])); first(0x500 + b[9], s.toString()); return ""; }
 
     /** The speed limit, 0 if unknown, and the kind of the camera ahead. Sent when something in it changes. 9 = no camera, 0 = nothing known yet */
     private void sign() {
@@ -128,7 +132,7 @@ final class Cluster {
         else if (on && odometer - at >= SILENT) { say("closed, " + (odometer - at) / 10 + " km without a word"); over(); }
     }
     /** The log has ended: nothing is known any more */
-    void lost() { over(); limit = camera = off = steps = 0; fast = false; }
+    void lost() { over(); limit = camera = off = steps = seen = gone = 0; fast = false; }
     void over() { on = false; far = unit = road = lanes = rest = restUnit = ""; next = 0; arrive = left = -1; }
 
     /** Whether there is guidance now */
@@ -146,7 +150,9 @@ final class Cluster {
     /** The speed limit and the camera ahead, for the screen (Live). The way to the camera only while it keeps getting shorter: without a new word it is not true for long, except while standing. now in ms */
     String limit(long now, boolean moving) {
         if (heard || !moving && now - heardAt < STALE_MS) heardAt = now; heard = false;
-        return limit == 0 && camera == 0 && !fast ? FREE : "{\"limit\":" + limit + ",\"camera\":" + camera + ",\"fast\":" + fast + (camera > 0 && steps > 1 && off > 0 && off <= FAR && now - heardAt < STALE_MS ? ",\"far\":" + Ahead.way(off, false) : "") + "}";
+        if (camera == 0 && seen > 0) { gone = seen; goneAt = now; } seen = camera;
+        int c = camera == gone && off < NEAR && now - goneAt < STALE_MS ? 0 : camera;       // the position on the stock map can jump back a little: then the camera just passed is ahead again for half a second
+        return limit == 0 && c == 0 && !fast ? FREE : "{\"limit\":" + limit + ",\"camera\":" + c + ",\"fast\":" + fast + (c > 0 && steps > 1 && off > 0 && off <= FAR && now - heardAt < STALE_MS ? ",\"far\":" + Ahead.way(off, false) : "") + "}";
     }
     /** For the log, since the last call: when guidance started and ended, and what came for the first time. Numbers and kinds only, no names. null if there is nothing */
     String news() { String s = news; news = ""; return s.isEmpty() ? null : s; }

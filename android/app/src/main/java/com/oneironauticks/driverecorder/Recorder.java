@@ -423,7 +423,7 @@ public final class Recorder implements LocationListener {
             if (was && !is) { road.settle(); give(tunnel.park()); }
             if (was != is) parked(!is);
             if (!is && (was || now - savedAt >= PARK_SAVE_MS)) { savedAt = now; flush(true, Math.max(lastMs, activeMs)); remember(); }          // written at once, so that it is kept even if the ignition goes off right after P. Energy used while standing (heating) is kept too
-            if (meter.distance >= compared) { compared = meter.distance + COMPARE; note("signals", "so far " + compare()); }
+            if (meter.distance >= compared) { compared = meter.distance + COMPARE; note("signals", "so far " + compare()); note("signals", road.report()); }
         }
         clockAt = now;
         gear = g;

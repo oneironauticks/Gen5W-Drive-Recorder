@@ -11,29 +11,42 @@
 <rule e="way" k="waterway" v="river" zoom-min="9"><line stroke="#c5dcea" stroke-width="0.7"/></rule>
 <rule e="way" k="admin_level" v="2|4" zoom-max="11"><line stroke="#a3aeb8" stroke-width="0.25" stroke-dasharray="8,6"/></rule>
 <rule e="way" k="railway" v="rail|subway|light_rail" zoom-min="12"><line stroke="#c5ccd2" stroke-width="0.3"/></rule>
-<rule e="way" k="highway" v="service" zoom-min="15"><line stroke="#c9d0d6" stroke-width="0.51" stroke-linecap="round" cat="4+"/></rule>
-<rule e="way" k="highway" v="residential|unclassified|living_street|road" zoom-min="15"><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="0.51" stroke-linecap="round" cat="6+"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="0.51" stroke-linecap="round" cat="4.5+"/></rule></rule>
-<rule e="way" k="highway" v="tertiary_link" zoom-min="14"><line stroke="#c9d0d6" stroke-width="0.65" stroke-linecap="round" cat="6+"/></rule>
-<rule e="way" k="highway" v="tertiary" zoom-min="14"><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="0.65" stroke-linecap="round" cat="9+"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="0.65" stroke-linecap="round" cat="6.5+"/></rule></rule>
-<rule e="way" k="highway" v="secondary_link" zoom-min="13"><line stroke="#c9d0d6" stroke-width="0.80" stroke-linecap="round" cat="6+"/></rule>
-<rule e="way" k="highway" v="secondary" zoom-min="13"><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="0.80" stroke-linecap="round" cat="12+"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="0.80" stroke-linecap="round" cat="9+"/></rule></rule>
-<rule e="way" k="highway" v="primary_link" zoom-min="12"><line stroke="#c9d0d6" stroke-width="1.01" stroke-linecap="round" cat="6+"/></rule>
-<rule e="way" k="highway" v="primary" zoom-min="12"><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="1.01" stroke-linecap="round" cat="16+"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="1.01" stroke-linecap="round" cat="11+"/></rule></rule>
-<rule e="way" k="highway" v="trunk_link" zoom-min="11"><line stroke="#c9d0d6" stroke-width="1.23" stroke-linecap="round" cat="7+"/></rule>
-<rule e="way" k="highway" v="trunk" zoom-min="11"><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="1.23" stroke-linecap="round" cat="16+"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="1.23" stroke-linecap="round" cat="12+"/></rule></rule>
-<rule e="way" k="highway" v="motorway_link" zoom-min="10"><line stroke="#c9d0d6" stroke-width="1.45" stroke-linecap="round" cat="7+"/></rule>
-<rule e="way" k="highway" v="motorway" zoom-min="10"><line stroke="#c9d0d6" stroke-width="1.45" stroke-linecap="round" cat="13+"/></rule>
-<rule e="way" k="highway" v="service" zoom-min="14"><line stroke="#ffffff" stroke-width="0.35" stroke-linecap="round" cat="4"/></rule>
-<rule e="way" k="highway" v="residential|unclassified|living_street|road" zoom-min="14"><rule e="way" k="oneway" v="~"><line stroke="#ffffff" stroke-width="0.35" stroke-linecap="round" cat="6"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#ffffff" stroke-width="0.35" stroke-linecap="round" cat="4.5"/></rule></rule>
+<rule e="way" k="highway" v="service|residential|unclassified|living_street|road" zoom-min="15"><line stroke="#c9d0d6" stroke-width="0.51" stroke-linecap="round" cat="5+"/></rule>
+<rule e="way" k="highway" v="tertiary_link" zoom-min="14" zoom-max="15"><line stroke="#c9d0d6" stroke-width="0.65" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="tertiary" zoom-min="14" zoom-max="15"><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="0.65" stroke-linecap="round" cat="6+"/></rule><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="0.65" stroke-linecap="round" cat="9+"/></rule></rule>
+<rule e="way" k="highway" v="secondary_link" zoom-min="13" zoom-max="15"><line stroke="#c9d0d6" stroke-width="0.80" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="secondary" zoom-min="13" zoom-max="15"><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="0.80" stroke-linecap="round" cat="9+"/></rule><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="0.80" stroke-linecap="round" cat="11+"/></rule></rule>
+<rule e="way" k="highway" v="primary_link" zoom-min="12" zoom-max="15"><line stroke="#c9d0d6" stroke-width="1.01" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="primary" zoom-min="12" zoom-max="15"><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="1.01" stroke-linecap="round" cat="11+"/></rule><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="1.01" stroke-linecap="round" cat="16+"/></rule></rule>
+<rule e="way" k="highway" v="trunk_link" zoom-min="11" zoom-max="15"><line stroke="#c9d0d6" stroke-width="1.23" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="trunk" zoom-min="11" zoom-max="15"><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="1.23" stroke-linecap="round" cat="11+"/></rule><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="1.23" stroke-linecap="round" cat="16+"/></rule></rule>
+<rule e="way" k="highway" v="motorway_link" zoom-min="10" zoom-max="15"><line stroke="#c9d0d6" stroke-width="1.45" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="motorway" zoom-min="10" zoom-max="15"><line stroke="#c9d0d6" stroke-width="1.45" stroke-linecap="round" cat="13+"/></rule>
+<!-- the same edges close up, in the order of their real width: those of one width are drawn together -->
+<rule e="way" k="highway" v="tertiary_link" zoom-min="16"><line stroke="#c9d0d6" stroke-width="0.65" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="tertiary" zoom-min="16"><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="0.65" stroke-linecap="round" cat="6+"/></rule></rule>
+<rule e="way" k="highway" v="secondary_link" zoom-min="16"><line stroke="#c9d0d6" stroke-width="0.80" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="primary_link" zoom-min="16"><line stroke="#c9d0d6" stroke-width="1.01" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="trunk_link" zoom-min="16"><line stroke="#c9d0d6" stroke-width="1.23" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="motorway_link" zoom-min="16"><line stroke="#c9d0d6" stroke-width="1.45" stroke-linecap="round" cat="6+"/></rule>
+<rule e="way" k="highway" v="tertiary" zoom-min="16"><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="0.65" stroke-linecap="round" cat="9+"/></rule></rule>
+<rule e="way" k="highway" v="secondary" zoom-min="16"><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="0.80" stroke-linecap="round" cat="9+"/></rule></rule>
+<rule e="way" k="highway" v="secondary" zoom-min="16"><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="0.80" stroke-linecap="round" cat="11+"/></rule></rule>
+<rule e="way" k="highway" v="primary" zoom-min="16"><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="1.01" stroke-linecap="round" cat="11+"/></rule></rule>
+<rule e="way" k="highway" v="trunk" zoom-min="16"><rule e="way" k="oneway" v="yes|-1"><line stroke="#c9d0d6" stroke-width="1.23" stroke-linecap="round" cat="11+"/></rule></rule>
+<rule e="way" k="highway" v="motorway" zoom-min="16"><line stroke="#c9d0d6" stroke-width="1.45" stroke-linecap="round" cat="13+"/></rule>
+<rule e="way" k="highway" v="primary" zoom-min="16"><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="1.01" stroke-linecap="round" cat="16+"/></rule></rule>
+<rule e="way" k="highway" v="trunk" zoom-min="16"><rule e="way" k="oneway" v="~"><line stroke="#c9d0d6" stroke-width="1.23" stroke-linecap="round" cat="16+"/></rule></rule>
+<rule e="way" k="highway" v="service|residential|unclassified|living_street|road" zoom-min="14"><line stroke="#ffffff" stroke-width="0.35" stroke-linecap="round" cat="5"/></rule>
 <rule e="way" k="highway" v="tertiary_link" zoom-min="12"><line stroke="#ffffff" stroke-width="0.45" stroke-linecap="round" cat="6"/></rule>
-<rule e="way" k="highway" v="tertiary" zoom-min="12"><rule e="way" k="oneway" v="~"><line stroke="#ffffff" stroke-width="0.45" stroke-linecap="round" cat="9"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#ffffff" stroke-width="0.45" stroke-linecap="round" cat="6.5"/></rule></rule>
+<rule e="way" k="highway" v="tertiary" zoom-min="12"><rule e="way" k="oneway" v="yes|-1"><line stroke="#ffffff" stroke-width="0.45" stroke-linecap="round" cat="6"/></rule><rule e="way" k="oneway" v="~"><line stroke="#ffffff" stroke-width="0.45" stroke-linecap="round" cat="9"/></rule></rule>
 <rule e="way" k="highway" v="secondary_link" zoom-min="10"><line stroke="#dde2e6" stroke-width="0.55" stroke-linecap="round" cat="6"/></rule>
-<rule e="way" k="highway" v="secondary" zoom-min="10"><rule e="way" k="oneway" v="~"><line stroke="#dde2e6" stroke-width="0.55" stroke-linecap="round" cat="12"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#dde2e6" stroke-width="0.55" stroke-linecap="round" cat="9"/></rule></rule>
+<rule e="way" k="highway" v="secondary" zoom-min="10"><rule e="way" k="oneway" v="yes|-1"><line stroke="#dde2e6" stroke-width="0.55" stroke-linecap="round" cat="9"/></rule><rule e="way" k="oneway" v="~"><line stroke="#dde2e6" stroke-width="0.55" stroke-linecap="round" cat="11"/></rule></rule>
 <rule e="way" k="highway" v="primary_link" zoom-min="9"><line stroke="#d2d9de" stroke-width="0.7" stroke-linecap="round" cat="6"/></rule>
-<rule e="way" k="highway" v="primary" zoom-min="9"><rule e="way" k="oneway" v="~"><line stroke="#d2d9de" stroke-width="0.7" stroke-linecap="round" cat="16"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#d2d9de" stroke-width="0.7" stroke-linecap="round" cat="11"/></rule></rule>
-<rule e="way" k="highway" v="trunk_link" zoom-min="7"><line stroke="#c3cbd2" stroke-width="0.85" stroke-linecap="round" cat="7"/></rule>
-<rule e="way" k="highway" v="trunk" zoom-min="7"><rule e="way" k="oneway" v="~"><line stroke="#c3cbd2" stroke-width="0.85" stroke-linecap="round" cat="16"/></rule><rule e="way" k="oneway" v="yes|-1"><line stroke="#c3cbd2" stroke-width="0.85" stroke-linecap="round" cat="12"/></rule></rule>
-<rule e="way" k="highway" v="motorway_link" zoom-min="5"><line stroke="#b3bdc6" stroke-width="1.0" stroke-linecap="round" cat="7"/></rule>
+<rule e="way" k="highway" v="primary" zoom-min="9"><rule e="way" k="oneway" v="yes|-1"><line stroke="#d2d9de" stroke-width="0.7" stroke-linecap="round" cat="11"/></rule><rule e="way" k="oneway" v="~"><line stroke="#d2d9de" stroke-width="0.7" stroke-linecap="round" cat="16"/></rule></rule>
+<rule e="way" k="highway" v="trunk_link" zoom-min="7"><line stroke="#c3cbd2" stroke-width="0.85" stroke-linecap="round" cat="6"/></rule>
+<rule e="way" k="highway" v="trunk" zoom-min="7"><rule e="way" k="oneway" v="yes|-1"><line stroke="#c3cbd2" stroke-width="0.85" stroke-linecap="round" cat="11"/></rule><rule e="way" k="oneway" v="~"><line stroke="#c3cbd2" stroke-width="0.85" stroke-linecap="round" cat="16"/></rule></rule>
+<rule e="way" k="highway" v="motorway_link" zoom-min="5"><line stroke="#b3bdc6" stroke-width="1.0" stroke-linecap="round" cat="6"/></rule>
 <rule e="way" k="highway" v="motorway" zoom-min="5"><line stroke="#b3bdc6" stroke-width="1.0" stroke-linecap="round" cat="13"/></rule>
 <rule e="way" k="highway" v="motorway|trunk" zoom-min="13"><pathText k="name" font-size="11" fill="#6d7a86" stroke="#f6f7f8" stroke-width="3.5" repeat-start="60" repeat-gap="900"/></rule>
 <rule e="way" k="highway" v="primary|secondary" zoom-min="14"><pathText k="name" font-size="10" fill="#6d7a86" stroke="#f6f7f8" stroke-width="3.5" repeat-start="60" repeat-gap="900"/></rule>
