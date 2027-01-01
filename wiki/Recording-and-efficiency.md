@@ -62,6 +62,14 @@ Only km/kWh has been tested in a car so far.
 ## Efficiency trend
 "Week", "Month" and "Year" show the last 7 days, 30 days or 12 months next to the same length of time before that. The average is the total distance divided by the total energy, so a long drive counts for more than a short one. If you delete a drive, it also disappears from the trend.
 
+## Your route on the roads
+GPS is off by a few meters, and so is the map. The app uses your position, your direction and the distance driven to work out which road you are on, and draws your position and your route on that road. After a drive, it checks the whole route once more, now that it knows where you went. A drive recorded with an older version is checked the first time you open it.
+
+- Where the map has no road, such as in a parking lot, the route stays where GPS measured it. The same goes for places whose [map](Maps) isn't in the car.
+- Only the line on the screen and in shared photos is moved. The recorded positions, the distance, the efficiency and GPX files stay as measured.
+- Where two roads run side by side, the app can pick the wrong one.
+- At a scale of 100 m or closer, roads are drawn about as wide as they are. The map doesn't say how wide each road is, so the app uses a typical width for each type of road.
+
 ## Tunnels
 When GPS drops out, the app works out your position from the car's speed, and the screen says "No GPS, estimating position". If the tunnel is on a [map](Maps) stored in the car, the route follows the tunnel's road. Once GPS is back, the app corrects the part it estimated.
 

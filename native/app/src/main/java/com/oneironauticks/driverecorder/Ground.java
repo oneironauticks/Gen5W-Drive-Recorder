@@ -74,7 +74,7 @@ final class Ground {
         double[] xy = {}; int[] bands = {}; int count; double west = 1, east, north = 1, south;
         /** Degrees x 1,000,000, km/h. Points already handed over are never changed: another thread is reading them */
         void add(int[] lat, int[] lon, float[] kmh, int n) {
-            if (n > bands.length) { int room = n * 3 / 2 + 256; xy = java.util.Arrays.copyOf(xy, 2 * room); bands = java.util.Arrays.copyOf(bands, room); }
+            if (n > bands.length) { int room = count == 0 ? n : n * 3 / 2 + 256; xy = java.util.Arrays.copyOf(xy, 2 * room); bands = java.util.Arrays.copyOf(bands, room); }
             for (int i = count; i < n; i++) {
                 double s = Math.sin(Math.toRadians(lat[i] / 1e6)), px = lon[i] / 360e6 + 0.5, py = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
                 xy[2 * i] = px; xy[2 * i + 1] = py; bands[i] = Units.now.band(kmh[i]);
@@ -84,7 +84,8 @@ final class Ground {
         }
     }
     private Way mine = new Way(), way = mine;                  // the route of this drive, and the route shown now (the past one while looking at the history)
-    private int settled;
+    private Way open = new Way(); private Trip opened;         // the last points of this drive, whose places can still change (Live.open)
+    private int settled, passed;                               // how many points of mine and of open the car has passed
     private boolean jump, asleep;                              // jump there without moving / another screen covers the whole map
     private long leftAt; private double leftX, leftY;          // when it was moved by hand, and my position then
     private float downX, downY; private boolean down;
@@ -115,7 +116,7 @@ final class Ground {
     /** Three threads load map tiles: one of the four cores stays free. Normal priority until the first screen is complete, after that only spare CPU */
     private static final class Tiles extends VectorTileLayer {
         private volatile boolean calm, several;
-        Tiles(Map m) { super(m, 100); }
+        Tiles(Map m) { super(m, new TileManager(m, 100), new Paving()); }
         @Override protected int getNumLoaders() { return 3; }
         @Override protected TileLoader createLoader() { return new Land(this) { @Override protected int getThreadPriority() { return calm ? 3 : Thread.NORM_PRIORITY; } @Override boolean several() { return several; } }; }
         void calm() { if (calm) return; calm = true; for (TileLoader t : mTileLoader) t.setPriority(3); }
@@ -176,8 +177,6 @@ final class Ground {
         if (first) { x0 = x = nx; y0 = y = ny; offX = offY = 0; if (!known) { z = zoom; free = false; turn = aim(); } known = true; }
         else { x0 = x; y0 = y; span = Math.max(500, Math.min(1700, (now - at) * 23 / 20)); }        // 15% longer, so that it does not stall if the next position is a little late
         x1 = nx; y1 = ny; at = now;
-        settled = mine.count;
-        settle(false);
         if (way == mine && free && now - leftAt > BACK_MS && !down && Math.hypot(nx - leftX, ny - leftY) * 40075017 * Math.cos(Math.toRadians(lat)) > 30) follow();       // if driving, go back to the car
         if (way == mine && (first || !going || now - drew > 3 * REST_MS)) run();           // If it is already drawing, this goes with the next turn: no extra frame for each position. Starts again if it lost its turn
     }
@@ -186,37 +185,41 @@ final class Ground {
         if (known || way != mine) return;
         z = 10; free = true; whole = false; map.viewport().setMapViewCenter((left - right) / width, 0); map.setMapPosition(new MapPosition(lat, lon, Math.pow(2, z))); map.updateMap(true); eye.changed();
     }
-    /** The whole route of this drive (degrees x 1,000,000, km/h). A new point is fixed only after the next position has come: the line must not run ahead of the car */
-    void path(int[] lat, int[] lon, float[] kmh, int n, boolean restart) {
+    /** The route of this drive, right after each position (move). restart = it does not continue the one before */
+    void path(Live v, boolean restart) {
         if (restart) { boolean seen = way == mine; mine = new Way(); if (seen) way = mine; }
-        mine.add(lat, lon, kmh, n);
-        if (restart) { settled = n; settle(true); }
-        if (whole && way == mine) run();
+        int had = mine.count; mine.add(v.la, v.lo, v.v, v.n);
+        if (restart || v.open != opened) { opened = v.open; open = new Way(); open.add(opened.la, opened.lo, opened.v, opened.n); }
+        settled = v.ready; passed = v.after; settle(restart);
+        if (whole && way == mine && mine.count != had) run();
     }
-    private void settle(boolean restart) { if (way != mine) return; trail.route(mine.xy, mine.bands, settled, restart); link(); marks(); }
-    /** from the end of the fixed route to the car as shown now */
+    private void settle(boolean restart) { if (way != mine) return; trail.route(mine.xy, mine.bands, settled, open.xy, open.bands, passed, restart); link(); marks(); }
+    /** from the last point the car has passed to the car as shown now, in the color of the point after it */
     private void link() {
-        boolean near = known && settled > 0 && Math.hypot(mine.xy[2 * settled - 2] - x, mine.xy[2 * settled - 1] - y) < 3e-5;         // more than 1 km apart, the car moved while the recording was paused
-        trail.car(x, y, near, near ? mine.bands[Math.min(settled, mine.count - 1)] : 0);
+        Way w = passed > 0 ? open : mine; int n = passed > 0 ? passed : settled;
+        boolean near = known && n > 0 && Math.hypot(w.xy[2 * n - 2] - x, w.xy[2 * n - 1] - y) < 3e-5;         // more than 1 km apart, the car moved while the recording was paused
+        trail.car(x, y, near, !near ? 0 : settled < mine.count ? mine.bands[settled] : open.count > 0 ? open.bands[Math.min(passed, open.count - 1)] : mine.bands[mine.count - 1]);
     }
 
     // ---- past routes ----
     /** Shows one past route as a whole. My position and the route of this drive are hidden. n = 0 while the route is being fetched: the view stays */
-    void past(int[] lat, int[] lon, float[] kmh, int n) {
-        way = new Way(); way.add(lat, lon, kmh, n);
-        trail.fine(true); trail.route(way.xy, way.bands, n, true); trail.car(0, 0, false, 0);
-        me.put(null, 0, 0, 0); marks();
+    void past(Trip t) {
+        trail.fine(true); put(t);
+        me.put(null, 0, 0, 0);
         buildings.setEnabled(false);
         map.animator().cancel(); free = false; whole = true; jump = true; hurry();
         map.updateMap(true); run(); eye.changed();
     }
+    /** The past route on the screen now lies on its roads better than before. The view stays as it is, also when it shows the whole route */
+    void again(Trip t) { Way was = way; put(t); way.west = was.west; way.east = was.east; way.north = was.north; way.south = was.south; map.updateMap(true); }
+    private void put(Trip t) { way = new Way(); way.add(t.la, t.lo, t.v, t.n); trail.route(way.xy, way.bands, t.n, open.xy, open.bands, 0, true); trail.car(0, 0, false, 0); marks(); }
     /** The pictures for day or night: my position (arrow, spot, last position), start and destination */
     void marks(Bitmap[] faces, Bitmap start, Bitmap end) { this.faces = faces; this.start = start; this.end = end; marks(); if (way == mine && known) car(); map.updateMap(true); }
     private Bitmap face() { return faces[old ? 2 : still ? 1 : 0]; }
     private void car() { me.put(face(), x, y, still ? 0 : (float) dir); }
     private void marks() {
-        int n = way == mine ? settled : way.count;
-        if (n == 0) from.put(null, 0, 0, 0); else from.put(start, way.xy[0], way.xy[1], 0);
+        int n = way == mine ? settled : way.count; Way first = n > 0 || way != mine || passed == 0 ? way : open;       // a drive that has just begun has only points that can still change
+        if (n == 0 && first == way) from.put(null, 0, 0, 0); else from.put(start, first.xy[0], first.xy[1], 0);
         if (n == 0 || way == mine) to.put(null, 0, 0, 0); else to.put(end, way.xy[2 * n - 2], way.xy[2 * n - 1], 0);
     }
     /** Back to this drive */
@@ -299,7 +302,7 @@ final class Ground {
         double p = !moving ? 1 : Math.min(1, Math.max(0, (now - at) / (double) span));
         x = x0 + (x1 - x0) * p; y = y0 + (y1 - y0) * p; if (!still) dir = dir0 + (dir1 - dir0) * p;
         if (asleep) return false;
-        if (live) { car(); if (settled > 0) link(); }
+        if (live) { car(); if (settled + passed > 0) link(); }
         boolean more = live && p < 1;
         rate = (Math.hypot(x1 - x0, y1 - y0) * Tile.SIZE * Math.pow(2, z) + Math.toRadians(Math.abs(dir1 - dir0)) * (mode == NORTH || whole || free ? 100 : 900)) / span; eased = spin = false;       // up to the speed at which a place 900 pixels from the center turns
         double mx = (left - right) / width, my = whole && !live ? 0.053 + top / height : mode == NORTH || whole ? 0.06 : mode == AHEAD ? 0.36 : 0.44, lean = mode == DEEP && !whole ? TILT : 0;
@@ -341,7 +344,7 @@ final class Ground {
     /** Number of draws since last time and the longest gap. Logged every 1 minute */
     String report() {
         int n = Names.count - names, r = Trail.count - routes; names += n; routes += r;
-        String s = "map: " + frames + " frames of " + Math.round(me.cost) + " ms, longest gap " + worst + " ms, " + loaded + " tiles, " + n + " label passes, " + r + " route passes, " + Trail.chip + ", " + (mode == DEEP ? "3D" : mode == AHEAD ? "heading up" : "north up");
+        String s = "map: " + frames + " frames of " + Math.round(me.cost) + " ms, longest gap " + worst + " ms, " + loaded + " tiles, " + n + " label passes, " + r + " route passes, " + Trail.chip + ", " + (mode == DEEP ? "3D" : mode == AHEAD ? "heading up" : "north up") + ", zoom " + Math.round(z * 10) / 10.0;
         frames = worst = 0; return s;
     }
 }

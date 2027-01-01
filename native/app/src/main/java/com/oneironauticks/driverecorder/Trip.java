@@ -7,7 +7,7 @@ import org.json.JSONObject;
 import java.util.Arrays;
 
 /** The numbers and the route of one drive. Shared by this drive (Live) and the history. */
-class Trip {
+class Trip implements Cloneable {
     static final int NO_ALT = Integer.MIN_VALUE;
     static final double NONE = Double.NaN;
 
@@ -24,6 +24,9 @@ class Trip {
     int[] t = {}, la = {}, lo = {}, high = {};
     float[] v = {};
     int n;
+
+    /** As it is now, for another thread. The arrays are the same ones: they are never changed, only replaced */
+    final Trip copy() { try { return (Trip) clone(); } catch (CloneNotSupportedException e) { throw new AssertionError(e); } }
 
     /** The numbers sent by the recorder. The signal of this drive and the saved record use the same names */
     final void numbers(JSONObject o) {

@@ -16,7 +16,7 @@ import java.util.Set;
  */
 public final class Road {
     static final int ZOOM = 14;                        // one map tile = about 2 km
-    private static final double REACH = 700, TOUCH = 3, OPEN = 300, REST = 200;      // m. Surroundings to read / gap that still counts as connected / how far to continue outside the tunnel / how far to look straight on at the end of a road
+    private static final double REACH = 700, TOUCH = 3, OPEN = 300, REST = 200, ANEW = 1000;      // m. Surroundings to read / gap that still counts as connected / how far to continue outside the tunnel / how far to look straight on at the end of a road / an entrance this far from the one before forgets what was read there
     private static final int MOST = 64;
 
     /** One road of the map. oneway: 1 = only in the direction written, -1 = only against it, 0 = both. */
@@ -55,12 +55,13 @@ public final class Road {
         for (int x = tileX(lon - dLon, n); x <= tileX(lon + dLon, n); x++) for (int y = tileY(lat + dLat, n); y <= tileY(lat - dLat, n); y++)
             if (loaded.add((long) x * n + y)) want.add(new int[] { x, y });
         if (want.isEmpty()) return false;
+        int had = pieces.size(), left = spare.size();
         for (Line l : source.read(lat, lon, want)) {
             if (l.oneway >= 0) keep(piece(l, false));
             if (l.oneway <= 0) keep(piece(l, true));
         }
-        // ordinary roads that continue from the end of a tunnel: needed between short tunnels and right after the exit
-        for (int i = spare.size() - 1; i >= 0; i--) if (nearTunnel(spare.get(i))) pieces.add(spare.remove(i));
+        // ordinary roads that continue from the end of a tunnel: needed between short tunnels and right after the exit. Those from before have been compared with the tunnels from before
+        for (int i = spare.size() - 1; i >= 0; i--) if (nearTunnel(spare.get(i), i < left ? had : 0)) pieces.add(spare.remove(i));
         for (Piece p : pieces) p.next = p.forks = null;
         slow = Math.max(slow, (System.nanoTime() - begin) / 1000000);
         return true;
@@ -80,8 +81,8 @@ public final class Road {
         return p;
     }
     private static double[] lengths(double[] x, double[] y) { double[] s = new double[x.length]; for (int i = 1; i < s.length; i++) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]); return s; }
-    private boolean nearTunnel(Piece p) {
-        for (Piece t : pieces) if (t.tunnel) for (int e = 0; e < 2; e++) { int k = e == 0 ? 0 : t.x.length - 1; if (project(p, t.x[k], t.y[k], OPEN, 0) != null) return true; }
+    private boolean nearTunnel(Piece p, int from) {
+        for (int i = from; i < pieces.size(); i++) { Piece t = pieces.get(i); if (t.tunnel) for (int e = 0; e < 2; e++) { int k = e == 0 ? 0 : t.x.length - 1; if (project(p, t.x[k], t.y[k], OPEN, 0) != null) return true; } }
         return false;
     }
 
@@ -226,7 +227,7 @@ public final class Road {
     public boolean enter(double lat, double lon, double heading) {
         leave(); slow = 0;
         double dx = (lon - lon0) * 111195 * cos, dy = (lat - lat0) * 111195;
-        if (loaded.isEmpty() || loaded.size() > 40 || Math.hypot(dx, dy) > 50000) {
+        if (loaded.isEmpty() || Math.hypot(dx, dy) > ANEW) {       // the recorder waits while this reads: with the roads of every tunnel since the start it took longer each time, up to 2 seconds
             loaded.clear(); pieces.clear(); spare.clear(); lat0 = lat; lon0 = lon; cos = Math.cos(Math.toRadians(lat)); dx = dy = 0;
         }
         load(lat, lon);

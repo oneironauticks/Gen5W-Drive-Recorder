@@ -27,7 +27,7 @@ final class Share extends Blank {
     private Photo shot; private String got; private boolean seen; private Path code;
     Share(Skin s, Live v, Deck.Host host) { super(s, v); this.host = host; }
 
-    void open(Trip t) { this.t = t; kind = PHOTO; covered = false; shot = made[0] = made[1] = null; rest = Photo.hideEnds(t); start(); }
+    void open(Trip t) { this.t = t = t.copy(); kind = PHOTO; covered = false; shot = made[0] = made[1] = null; rest = Photo.hideEnds(t); start(); }
     void shut() { if (t == null) return; t = null; asked++; shot = made[0] = made[1] = null; code = null; host.way().stop(); }
     void kind(int k) { if (k != kind) { kind = k; start(); } }
     void cover() { covered = !covered; start(); }

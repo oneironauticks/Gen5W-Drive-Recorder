@@ -81,6 +81,8 @@ public final class MapTiles {
         for (String id : new TreeSet<>(files.owned())) { Region r = Region.byId(app, id); File f = r == null ? null : files.file(r); if (f != null && Region.header(f) != null) l.add(f); }
         return l;
     }
+    /** Another number if a map was added, deleted or replaced */
+    long state() { long n = 1; for (String id : new TreeSet<>(files.owned())) { Region r = Region.byId(app, id); File f = r == null ? null : files.file(r); if (f != null) n = 31 * (31 * (31 * n + id.hashCode()) + f.length()) + f.lastModified(); } return n; }
     /** Those that contain this place or begin at most about 5 km away. */
     List<File> near(double lat, double lon) {
         List<File> l = new ArrayList<>();
