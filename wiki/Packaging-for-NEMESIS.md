@@ -5,7 +5,7 @@ Read this page if you change the app or its package. You don't need it just to b
 The package, its install scripts and the checks follow NEMESIS 1.18.0. Before you change them, read [Packages](https://github.com/xwtk/hmg_nemesis/wiki/Packages) and [Install-Internals](https://github.com/xwtk/hmg_nemesis/wiki/Install-Internals) in the NEMESIS wiki. If something is unclear, look it up in the 1.18.0 source and don't rely on an older one.
 
 ## Version
-Edit only the `package-version` line in `native/nemesis/pkg/NEMESIS.data`. The app takes its version from there too. Use three numbers joined by dots, such as `1.2.3`. The last two can't be higher than 99.
+Edit only the `package-version` line in `native/nemesis/pkg/NEMESIS.data`. The app takes its version from there too. Use three numbers joined by dots, such as `1.2.3`. A hotfix for a release gets a fourth number, such as `1.2.3.1`. Only the first number can be higher than 99.
 
 ## App ID
 If you adapt the app for another car, or want to keep your build separate from the releases, give it its own ID. Edit only the `id` line in `native/nemesis/pkg/NEMESIS.data`. The app, the file name on the USB drive and the scripts in the car all take the ID from there. It is made of lowercase words joined by dots, such as `com.example.mydrive`.

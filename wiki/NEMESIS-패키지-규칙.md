@@ -5,7 +5,7 @@
 패키지와 설치 스크립트, 검사는 모두 NEMESIS 1.18.0 기준입니다. 고치기 전에 NEMESIS 위키의 [Packages](https://github.com/xwtk/hmg_nemesis/wiki/Packages)와 [Install-Internals](https://github.com/xwtk/hmg_nemesis/wiki/Install-Internals)를 읽으세요. 확실하지 않은 것은 1.18.0 소스에서 확인하고, 이전 버전의 소스로 판단하지 마세요.
 
 ## 버전
-`native/nemesis/pkg/NEMESIS.data`의 `package-version` 줄만 고치면 됩니다. 앱도 여기서 버전을 가져옵니다. `1.2.3`처럼 숫자 세 개를 점으로 잇고, 뒤의 두 숫자는 99를 넘으면 안 됩니다.
+`native/nemesis/pkg/NEMESIS.data`의 `package-version` 줄만 고치면 됩니다. 앱도 여기서 버전을 가져옵니다. `1.2.3`처럼 숫자 세 개를 점으로 잇습니다. 릴리즈를 급히 고친 핫픽스에는 `1.2.3.1`처럼 네 번째 숫자를 붙입니다. 99를 넘어도 되는 것은 첫 숫자뿐입니다.
 
 ## 앱 ID
 다른 차에 맞게 고치거나 릴리즈와 따로 쓰고 싶다면 앱에 새 ID를 붙이세요. `native/nemesis/pkg/NEMESIS.data`의 `id` 줄만 고치면 됩니다. 앱과 USB에 넣는 파일 이름, 차에서 실행되는 스크립트가 모두 이 ID를 씁니다. ID는 `com.example.mydrive`처럼 영어 소문자 단어를 점으로 이어 만듭니다.

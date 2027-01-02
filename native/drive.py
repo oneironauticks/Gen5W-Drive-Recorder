@@ -250,7 +250,7 @@ def about(name, form):
     found = re.search(rf'^{name}=({form})\s*$', (PKG / 'NEMESIS.data').read_text(encoding='utf-8'), re.M)
     if not found: raise Stop(f'{PKG / "NEMESIS.data"}의 {name}이 없거나 모양이 틀리다')
     return found.group(1)
-def version(): return about('package-version', r'\d+\.\d+\.\d+')
+def version(): return about('package-version', r'\d+\.\d+\.\d+(?:\.\d+)?')
 def app_name(): return about('name', r'\S.*?')
 def app_id(): return about('id', r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+')      # Android and NEMESIS tell apps apart by this
 

@@ -106,6 +106,10 @@ To get a map file, click its size in the [map list](Map-list) or use the [build 
 ### Copy maps in the app
 A USB drive with nothing but map files on it is enough. You need neither Wi-Fi nor NEMESIS.
 
+![Copying maps from a USB drive in three steps](https://raw.githubusercontent.com/oneironauticks/Gen5W-Drive-Recorder/main/docs/pictures/usb-maps-en.png)
+
+The maps and the free space in the picture are only examples.
+
 1. Copy the map files to the top level of the USB drive, or to a folder called `map` on it.
 2. Plug the drive into the car. On the Map screen, press "Manage maps", then "Copy from USB".
 3. New maps that fit are already ticked. Change the ticks if you like, then press "Copy".
