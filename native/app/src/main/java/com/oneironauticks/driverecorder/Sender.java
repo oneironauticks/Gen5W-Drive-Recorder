@@ -45,7 +45,7 @@ final class Sender implements Share.Way {
     @Override public void send(final int kind, final Trip t, final boolean covered, final byte[] jpg, final Share.Done done) {
         final int mine; synchronized (this) { mine = ++turn; }
         if (kind == Share.PHOTO) { saver.execute(new Runnable() { @Override public void run() {
-            String name = "drive-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date(t.start)) + ".jpg"; File dir = app.getExternalFilesDir("photo"); boolean ok = false;
+            String name = "drive-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date(t.start)) + ".jpg"; File dir = Folder.of(app, "photo"); boolean ok = false;
             if (dir != null) try (FileOutputStream out = new FileOutputStream(new File(dir, name))) { out.write(jpg); out.getFD().sync(); ok = true; } catch (IOException e) { Log.w(TAG, "photo not saved: " + e); }
             open(mine, ok ? jpg : null, name, done);
         } }); return; }
@@ -53,7 +53,7 @@ final class Sender implements Share.Way {
         saver.execute(new Runnable() { @Override public void run() {
             if (saved == null) saved = new Saved(app);
             File part = new File(app.getCacheDir(), "part.gpx"); String name = saved.gpx(t.id, covered ? part : null);
-            open(mine, name.isEmpty() ? null : read(covered ? part : new File(app.getExternalFilesDir("gpx"), name)), name, done);
+            open(mine, name.isEmpty() ? null : read(covered ? part : new File(Folder.of(app, "gpx"), name)), name, done);
         } });
     }
     private static byte[] read(File f) {

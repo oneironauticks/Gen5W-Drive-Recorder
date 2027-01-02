@@ -28,19 +28,19 @@ final class Saved {
         for (int i = 0; ; i++) try {
             SQLiteDatabase d = store.getReadableDatabase();
             long bytes = (DatabaseUtils.longForQuery(d, PAGES, null) - DatabaseUtils.longForQuery(d, FREE, null)) * DatabaseUtils.longForQuery(d, PAGE, null);
-            for (String[] kind : COPIES) { File dir = app.getExternalFilesDir(kind[0]); File[] all = dir == null ? null : dir.listFiles(); if (all != null) for (File f : all) bytes += f.length(); }
+            for (String[] kind : COPIES) { File dir = Folder.of(app, kind[0]); File[] all = dir == null ? null : dir.listFiles(); if (all != null) for (File f : all) bytes += f.length(); }
             return "{\"count\":" + DatabaseUtils.longForQuery(d, COUNT, null) + ",\"bytes\":" + bytes + ",\"all\":" + store.list(limit) + "}";
         } catch (RuntimeException | JSONException e) { Log.w("Recorder", "drives not listed", e); if (i == 2) return ""; SystemClock.sleep(300); }
     }
     /** Writes the GPX of a drive: always the complete one, into files/gpx, and into part, if given, the one without the surroundings of start and destination. The answer is the file name, "" if it did not work. */
     String gpx(long id, File part) {
-        File dir = app.getExternalFilesDir("gpx"); if (dir == null) return "";
+        File dir = Folder.of(app, "gpx"); if (dir == null) return "";
         for (int i = 0; ; i++) try { return store.gpx(id, dir, part); }
         catch (IOException | RuntimeException e) { Log.w("Recorder", "gpx not written", e); if (i == 2) return ""; SystemClock.sleep(300); }
     }
     /** Also deletes the copies shared from a deleted drive, so that a deleted route does not stay as a file */
     static void forget(Context c, long start) {
         String name = "drive-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date(start));
-        for (String[] kind : COPIES) { File dir = c.getExternalFilesDir(kind[0]); if (dir == null) continue; File f = new File(dir, name + kind[1]); if (f.exists() && !f.delete()) Log.w("Recorder", "copy not deleted: " + kind[0]); }
+        for (String[] kind : COPIES) { File dir = Folder.of(c, kind[0]); if (dir == null) continue; File f = new File(dir, name + kind[1]); if (f.exists() && !f.delete()) Log.w("Recorder", "copy not deleted: " + kind[0]); }
     }
 }

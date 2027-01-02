@@ -116,6 +116,7 @@ The maps and the free space in the picture are only examples.
 4. Leave the drive plugged in until the app says you can remove it.
 
 - The file names don't matter. The app recognizes a map by the area stored in the file.
+- The app only reads the USB drive. It doesn't write anything to it.
 - "Stored" means the car already has this version or a newer one. A "New version" replaces the map in the car.
 - "No room" marks a map that doesn't fit. You can still tick it to see how much space is missing.
 - "Incomplete file" means the file was cut off. Copy it to the USB drive again on your computer. "Can't be used" means it isn't one of the 401 maps.

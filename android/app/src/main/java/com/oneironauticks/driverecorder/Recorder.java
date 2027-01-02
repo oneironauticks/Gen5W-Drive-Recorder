@@ -677,7 +677,7 @@ public final class Recorder implements LocationListener {
     private void note(String name, String line) {
         if (line == null) return;
         Log.i(TAG, name + ": " + line);
-        File dir = app.getExternalFilesDir(name);
+        File dir = Folder.of(app, name);
         if (dir == null) return;
         File f = new File(dir, name + ".txt");
         if (f.length() > 1000000 && !f.renameTo(new File(dir, name + "-old.txt"))) Log.w(TAG, "note not put away");      // the one before is replaced
