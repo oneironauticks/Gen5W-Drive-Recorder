@@ -14,43 +14,21 @@ on:
 permissions:
   contents: read
 
+concurrency: # a newer push makes the older run pointless
+  group: gen5w-maps-${{ github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
     shell: bash
     working-directory: gen5w-maps
 
 jobs:
-  pack:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: gen5w-maps/go.mod
-          cache: false
-      - name: Make the files of a release
-        run: |
-          go version
-          ./pack.sh
-          shasum -a 256 dist/*/gen5w-maps*
-      - uses: actions/upload-artifact@v7
-        with:
-          name: gen5w-maps
-          path: gen5w-maps/dist/gen5w-maps-*
-          retention-days: 7
-
   test:
-    needs: pack
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { computer: windows-latest, file: gen5w-maps-windows.zip }
-          - { computer: windows-11-arm, file: gen5w-maps-windows.zip }
-          - { computer: macos-latest, file: gen5w-maps-macos.tar.gz }
-          - { computer: macos-15-intel, file: gen5w-maps-macos.tar.gz }
-          - { computer: ubuntu-latest, file: gen5w-maps-linux-x64.tar.gz }
-          - { computer: ubuntu-24.04-arm, file: gen5w-maps-linux-arm64.tar.gz }
+        computer: [windows-latest, windows-11-arm, macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.computer }}
     steps:
       - uses: actions/checkout@v7
@@ -87,26 +65,55 @@ jobs:
         run: |
           go vet .
           go test -v .
+      - name: Download a small map from the real server
+        continue-on-error: true # the server may be down
+        run: |
+          go run . get monaco --to "$GEN5W_USB"
+          ls -l "$GEN5W_USB"
 
-      # the same file people download, unpacked the way the README says
+  pack:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: gen5w-maps/go.mod
+          cache: false
+      - name: Make the files of a release
+        run: |
+          go version
+          ./pack.sh
+          shasum -a 256 dist/*/gen5w-maps*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gen5w-maps
+          path: gen5w-maps/dist/gen5w-maps-*
+          retention-days: 7
+
+  # the packed files on the systems they are for, unpacked the way the README says
+  packed:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { computer: windows-latest, file: gen5w-maps-windows.zip }
+          - { computer: macos-latest, file: gen5w-maps-macos.tar.gz }
+          - { computer: ubuntu-latest, file: gen5w-maps-linux-x64.tar.gz }
+          - { computer: ubuntu-24.04-arm, file: gen5w-maps-linux-arm64.tar.gz }
+    runs-on: ${{ matrix.computer }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
       - uses: actions/download-artifact@v8
         with:
           name: gen5w-maps
-          path: ${{ runner.temp }}/files
-      - name: Start the packed program
-        run: |
-          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
-          file="$RUNNER_TEMP/files/${{ matrix.file }}"
-          case "$file" in
-            *.zip) unzip "$file" ;;
-            *) cat "$file" | tar xz gen5w-maps ;;
-          esac
+      - if: runner.os == 'Windows'
+        run: unzip gen5w-maps-windows.zip
+      - if: runner.os != 'Windows'
+        run: cat ${{ matrix.file }} | tar xz gen5w-maps
+      - run: |
           ls -l
           ./gen5w-maps --help
           ./gen5w-maps list japan
-      - name: Download a small map from the real server
-        continue-on-error: true   # the server may be down
-        run: |
-          cd "$RUNNER_TEMP/try"
-          ./gen5w-maps get monaco --to "$GEN5W_USB"
-          ls -l "$GEN5W_USB"

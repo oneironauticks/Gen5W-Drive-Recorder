@@ -482,6 +482,10 @@ func TestRoom(t *testing.T) {
 	expect(t, 0, "get", "kansai", "--to", folder)
 	expect(t, 0, "get", "kansai", "kanto", "--to", folder) // only the missing one counts
 	has(t, folder, body, "kansai.map", "kanto.map")
+	os.WriteFile(filepath.Join(folder, "taiwan.map.part"), aMap(19000, 28<<20), 0o644) // of an older version: its place becomes free
+	room = func(string) (int64, bool) { return 13e6, true }
+	expect(t, 0, "get", "taiwan", "--to", folder)
+	has(t, folder, body, "kansai.map", "kanto.map", "taiwan.map")
 }
 
 func TestPlace(t *testing.T) {

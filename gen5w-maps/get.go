@@ -319,10 +319,11 @@ func download(maps []*entry, folder string, usb bool) error {
 			newLine()
 			continue
 		}
-		if h, n := onDisk(j.file + ".part"); h == new {
+		h, n := onDisk(j.file + ".part")
+		if h == new {
 			j.done = min(max(0, n-step), new.size) // the last piece may not have reached the drive
 		}
-		need += new.size - j.done
+		need += new.size - n // what lies there is used, or makes room
 		todo = append(todo, j)
 	}
 	if free, ok := room(folder); ok && len(todo) > 0 && free < need+10e6 {
