@@ -225,12 +225,12 @@ abstract class Follow {
     private static final double NEAR = 300, APART = 10, LOST = 60;        // m: closer than this to its edge, the next net is needed / the direction at a point is that from the one APART before to the one APART after, unless they are further away than LOST
 
     /**
-     * How far each point of a finished drive has to be moved to lie on its road: north, east, degrees x 1,000,000. null if the map has no road anywhere near.
+     * How far each point of a finished drive has to be moved to lie on its road (by). null if the map has no road anywhere near.
      * all = 5 numbers for each point (Store.POINT). Here the chain is known for a kilometer after each point.
      */
     static int[] whole(int[] all, Source roads) {
         final int[] by = new int[all.length / 5 * 2]; boolean found = false; double heading = Double.NaN;
-        Follow f = new Follow(50, 8) { int k; @Override void placed(int[] p) { by[k++] = p[5] == NONE ? 0 : p[5] - p[1]; by[k++] = p[5] == NONE ? 0 : p[6] - p[2]; } };
+        Follow f = new Follow(50, 8) { int k; @Override void placed(int[] p) { by(p, by, k++); } };
         for (int i = 0; i < all.length / 5; i++) {
             int[] p = { 0, all[5 * i + 1], all[5 * i + 2], 0, 0, 0, 0 }; double lat = p[1] / 1e6, lon = p[2] / 1e6, moved = i == 0 ? 0 : apart(all, i - 1, i);
             if (f.net == null || f.net.room(lat, lon) < NEAR) { f.net(roads.around(lat, lon)); found |= f.net.pieces > 0; }
@@ -240,6 +240,8 @@ abstract class Follow {
         f.settle();
         return found ? by : null;
     }
+    /** Puts down at number k how far a point has to be moved to its final place: north, east, degrees x 1,000,000. 0, 0 = it is beside every road and shown where it was measured. One that was measured right on its road, like those in a tunnel, is moved by 0.1 m, to tell it from those */
+    static void by(int[] p, int[] by, int k) { boolean on = p[5] != NONE; by[2 * k] = on ? p[5] - p[1] : 0; by[2 * k + 1] = on ? p[6] - p[2] : 0; if (on && (by[2 * k] | by[2 * k + 1]) == 0) by[2 * k] = 1; }
     private static double heading(int[] all, int i) {
         int a = i, b = i; while (a > 0 && apart(all, a, i) < APART) a--; while (b < all.length / 5 - 1 && apart(all, b, i) < APART) b++;
         if (apart(all, a, i) > LOST) a = i; if (apart(all, b, i) > LOST) b = i;

@@ -25,8 +25,10 @@ final class Skin {
     final int[] tone, toneIn;
     /** drivetrain, climate, electronics, battery care */
     final int[] uses;
-    /** speed colors. From 0, 30, 60, 90, 120 km/h */
+    /** speed colors. From 0, 30, 60, 90, 120 km/h: violet, blue, green, yellow, red. Five hues with names of their own, in the order of the spectrum, so that no two bands look alike, slow or fast, also to color-blind eyes */
     final int[] speeds;
+    /** the two edges of the arrow that marks my position: blue and pink. Pink is no speed color, so the arrow stands out from any line */
+    private final int[] edges;
 
     private static Typeface[] faces;
     private static final Map<String, Path> icons = new java.util.concurrent.ConcurrentHashMap<>();          // The photo is drawn on another thread
@@ -44,7 +46,8 @@ final class Skin {
         tone = night ? new int[] { 0xff332d5e, 0xff203a56, 0xff4a2a46, 0xff4b3425 } : new int[] { 0xffe5e0fe, 0xffd5edfd, 0xfffcdcee, 0xffffe6cd };
         toneIn = night ? new int[] { 0xffada3ff, 0xff7cc8fa, 0xfff79fd0, 0xfff8b070 } : new int[] { 0xff5545d2, 0xff0f669f, 0xffa82872, 0xffae560a };
         uses = night ? new int[] { 0xff7d70f5, 0xff56bdf5, 0xfff29a45, 0xffe67fbd } : new int[] { 0xff6c5ce7, 0xff3aa6ec, 0xffee8a2c, 0xffe36bb4 };
-        speeds = night ? new int[] { 0xff4dbcf5, 0xff7469f2, 0xffec6fb3, 0xfff0a03c, 0xffd8322f } : new int[] { 0xff2f9fe6, 0xff5a4fe0, 0xffdd4fa0, 0xffee8322, 0xffcf2f2f };
+        speeds = night ? new int[] { 0xffa259ea, 0xff56beff, 0xff3ee6a8, 0xffffc222, 0xfff0503e } : new int[] { 0xff7c22c8, 0xff2f94f6, 0xff00895c, 0xffd89d00, 0xffc81810 };
+        edges = night ? new int[] { 0xff4dbcf5, 0xffec6fb3 } : new int[] { 0xff2f9fe6, 0xffdd4fa0 };
     }
 
     /** Text that ships with the app (assets) */
@@ -166,11 +169,11 @@ final class Skin {
 
     // ---- my position ----
     /**
-     * My position, seen from above and pointing up: an arrow that is a road running ahead, its edges in two of the speed colors, with light in the direction of travel.
+     * My position, seen from above and pointing up: an arrow that is a road running ahead, one edge blue and one pink, with light in the direction of travel.
      * Unless arrow (the direction is unknown) a round spot in the same colors, gray if old. Drawn for a scale of .66: outline, edges and lane marks are thick enough to stay clear at that size
      */
     Bitmap me(boolean arrow, boolean old) {
-        int glow = old ? 0x009693ac : 0x007c6efa, n = 160, road = old ? 0xff4a475c : 0xff251d5c, left = old ? 0xffa19eb3 : speeds[0], right = old ? 0xffa19eb3 : speeds[2];
+        int glow = old ? 0x009693ac : 0x007c6efa, n = 160, road = old ? 0xff4a475c : 0xff251d5c, left = old ? 0xffa19eb3 : edges[0], right = old ? 0xffa19eb3 : edges[1];
         Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(b); Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); c.translate(n / 2, n / 2); c.scale(.66f, .66f);
         p.setShader(new RadialGradient(0, 0, 62, new int[] { glow | 0x75000000, glow | 0x6b000000, glow }, new float[] { 0, .33f, 1 }, Shader.TileMode.CLAMP)); c.drawCircle(0, 0, 62, p);
         if (arrow) {

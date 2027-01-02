@@ -132,13 +132,13 @@ abstract class Hud {
         private String big() { return !Double.isNaN(v.charge) ? v.charge < 0 ? "--" : fixed(v.charge, v.charge < 99.95 ? 1 : 0) : v.speed() < 0 ? "" : String.valueOf(v.speed()); }
         @Override String said() { return big() + "|" + !Double.isNaN(v.charge) + "|" + v.fast + "|" + v.limit + "|" + v.camera + "|" + v.away; }
         @Override void paint(Canvas c) {
-            boolean go = Double.isNaN(v.charge), limit = go && v.limit > 0, away = go && !v.away.isEmpty(); String big = big(), unit = go ? Units.now.speed : "kW"; String[] kind = !go || v.camera == 0 ? new String[0] : s.wrap(Words.camera(v.camera), 19, Skin.MEDIUM, w - 28);
+            boolean go = Double.isNaN(v.charge), limit = go && v.limit > 0, away = go && !v.away.isEmpty(); String big = big(), unit = go ? Units.now.speed : "kW"; String[] kind = !go || v.camera == 0 ? new String[0] : s.wrap(Words.camera(v.camera), 19, Skin.MEDIUM, w - 24);
             float mid = w / 2, y = big.isEmpty() ? 8 : 94, tall = y + (limit ? 92 : 0) + (away ? 40 : 0) + (kind.length > 0 ? 18 + 22 * kind.length : 0) + 4;
             if (tall < 20) return;
             s.sheet(c, 0, 0, w, tall, 34);
             if (!big.isEmpty()) { s.center(c, big, mid, 62, 60 * Math.min(1, (w - 20) / s.width(big, 60, Skin.BOLD)), Skin.BOLD, go && v.fast ? s.rec : s.title); s.center(c, unit, mid, 85, 18, Skin.PLAIN, s.line1); }
             if (limit) { sign(c, mid, y + 42); y += 92; }
-            if (away) { s.box(c, 8, y, w - 16, 36, 18, s.stop); s.center(c, v.away, mid, y + 26, 22, Skin.BOLD, WHITE); y += 40; }
+            if (away) { float size = v.camera == Cluster.INSIDE ? 18 : 22; s.box(c, 8, y, w - 16, 36, 18, s.stop); s.center(c, Words.away(v), mid, y + 18 + size * .36f, size, Skin.BOLD, WHITE); y += 40; }
             if (kind.length > 0) s.box(c, 8, y, w - 16, 14 + 22 * kind.length, 18, s.warmer);
             for (int i = 0; i < kind.length; i++) s.center(c, kind[i], mid, y + 25 + 22 * i, 19, Skin.MEDIUM, s.onWarm);
         }
@@ -523,14 +523,18 @@ abstract class Hud {
             Paint p = s.p; p.setColor(s.line1); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setStrokeCap(Paint.Cap.BUTT);
             c.drawLine(mid - half, y + 47, mid + half, y + 47, p); c.drawLine(mid - half + 1, y + 39, mid - half + 1, y + 48, p); c.drawLine(mid + half - 1, y + 39, mid + half - 1, y + 48, p); p.setStyle(Paint.Style.FILL);
         }
+        /** As much of it as there is room for: FULL, BARE, SHORT, NONE */
         private void legend(Canvas c, float r) {
-            int k = r - left >= 303 + legend(FULL) ? FULL : r - left >= 303 + legend(SHORT) ? SHORT : NONE; String[] n = names(k);
+            int k = FULL; while (k < NONE && r - left < 303 + legend(k)) k++; String[] n = names(k);
             float wide = legend(k), x = r - wide, y = h - 52; s.sheet(c, x, y, wide, 36, 18); x += 16;
-            for (int i = 0; i < n.length; i++) { if (k == SHORT) { if (i == 0) { x = s.text(c, n[0], x, y + 25, 20, Skin.PLAIN, s.line1) + 8; for (int j = 0; j < 5; j++, x += 20) s.box(c, x, y + 14, 18, 8, 4, s.speeds[j]); x += 6; } else x = s.text(c, n[1], x, y + 25, 20, Skin.PLAIN, s.line1) + 11; continue; } s.box(c, x, y + 14, 18, 8, 4, s.speeds[i]); x = s.text(c, n[i], x + 24, y + 25, 20, Skin.PLAIN, s.line1) + 11; }
+            if (k == SHORT) { x = s.text(c, n[0], x, y + 25, 20, Skin.PLAIN, s.line1) + 8; for (int i = 0; i < 5; i++, x += 20) chip(c, x, y, i); x = s.text(c, n[1], x + 6, y + 25, 20, Skin.PLAIN, s.line1) + 11; }
+            else for (int i = 0; i < n.length; i++) { chip(c, x, y, i); x = s.text(c, n[i], x + LEAD[k], y + 25, 20, Skin.PLAIN, s.line1) + TRAIL[k]; }
             s.text(c, OSM, x + (k == NONE ? 0 : 2), y + 25, 20, Skin.PLAIN, s.line2);
         }
-        /** legend of the speed colors: a number for each color / only both ends / no room, only the source of the map (this must always be visible) */
-        private static final int FULL = 0, SHORT = 1, NONE = 2; private static String[] names(int k) { int one = Units.now.step(); String top = 4 * one + " " + Units.now.speed; return k == FULL ? new String[] { "0", "" + one, "" + 2 * one, "" + 3 * one, top } : k == SHORT ? new String[] { "0", top } : new String[0]; } private static final String OSM = "© OpenStreetMap";
-        private float legend(int k) { float wide = 32 + s.width(OSM, 20, Skin.PLAIN) + (k == NONE ? 0 : 13); for (String t : names(k)) wide += (k == FULL ? 24 : 0) + s.width(t, 20, Skin.PLAIN) + (k == FULL ? 11 : 0); return k == SHORT ? wide + 8 + 100 + 6 : wide; }
+        private void chip(Canvas c, float x, float y, int band) { s.box(c, x, y + 12, 18, 12, 4, s.speeds[band]); }
+        /** legend of the speed colors: a number for each color / the same closer together and without the unit / only both ends / no room, only the source of the map (this must always be visible) */
+        private static final int FULL = 0, BARE = 1, SHORT = 2, NONE = 3; private static final float[] LEAD = { 24, 23, 0, 0 }, TRAIL = { 11, 9, 0, 0 }; private static final String OSM = "© OpenStreetMap";
+        private static String[] names(int k) { int one = Units.now.step(); String top = 4 * one + (k == BARE ? "" : " " + Units.now.speed); return k <= BARE ? new String[] { "0", "" + one, "" + 2 * one, "" + 3 * one, top } : k == SHORT ? new String[] { "0", top } : new String[0]; }
+        private float legend(int k) { float wide = 32 + s.width(OSM, 20, Skin.PLAIN) + (k == NONE ? 0 : 13) + (k == SHORT ? 114 : 0); for (String t : names(k)) wide += LEAD[k] + s.width(t, 20, Skin.PLAIN) + TRAIL[k]; return wide; }
     }
 }

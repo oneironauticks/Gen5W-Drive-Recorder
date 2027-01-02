@@ -31,7 +31,7 @@ final class Live extends Trip {
     String note;
     /** What the guidance on the cluster says. null while there is no guidance */
     Turn turn;
-    /** From the stock map (Cluster.limit): the speed limit of this road, 0 if unknown. The kind of the camera ahead, 0 without one, and how far it is, empty if unknown */
+    /** From the stock map (Cluster.limit): the speed limit of this road, 0 if unknown. The kind of the camera ahead, 0 without one, and how far it is, empty if unknown. Where the average speed is checked, how far the end of that section is */
     int limit, camera; String away = "";
     static final int SPEED = 1, LIGHT = 6, BOTH = 5;
     /** The stock map warns that the car is too fast for the camera */

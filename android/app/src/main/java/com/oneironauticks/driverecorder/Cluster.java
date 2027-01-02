@@ -16,6 +16,8 @@ import java.util.regex.Pattern;
  */
 final class Cluster {
     static final String OFF = "{\"on\":false}", FREE = "{}";
+    /** Two more kinds of camera (limit). The cluster only hears of a speed camera, the stock map's own log says what it is: the average speed is checked from there on, and the car is in such a section */
+    static final int SECTION = 16, INSIDE = 17;
     /** The stock map's own line about the camera ahead: its kind, its limit and the way left in m */
     private static final Pattern CAMERA = Pattern.compile("updateAlertMainCameraInfo : type\\[(\\d{1,6})\\] cameraType\\[(\\d{1,6})\\] speedLimit\\[(\\d{1,6})\\] remainDist\\[(\\d{1,6})\\]");
     private static final String SENT = "send_data: c => m : ";
@@ -24,14 +26,16 @@ final class Cluster {
     private static final int MORE = 30;                  // m. If the way to the turn grows by more than this, it is another turn
     private static final int FAR = 2000, NEAR = 50, STALE_MS = 3000;       // m: farther than FAR a camera is not ahead yet, closer than NEAR it can be the one just passed. How long a word about it counts while driving
     private static final String[] UNITS = { "m", "km", "mi", "ft", "yd" }; private static final double[] METERS = { 1, 1000, 1609.344, .3048, .9144 };
-    private static final int[] TO = { 0, 0, 45, 90, 135, -180, -135, -90, -45 };         // degrees of the arrows on a lane, 1 to 8
+    private static final int NOT = 1;
+    /** Where the arrows on a lane point, by their number (degrees). 1 to 8 stand alone. The others share a lane with one or two more, and the same direction has several numbers there. NOT = never seen */
+    private static final int[] TO = { NOT, 0, 45, 90, 135, -180, -135, -90, -45, 0, -180, -135, -90, -45, -90, -45, 0, 135, 90, 45, NOT, 45, 0, NOT, 90, 135, -180, -135, -90, NOT, -45, -90, 90, 45 };
 
     private final int[] b = new int[LOGGED]; private int n;      // the message being read
     private boolean on, word, fresh; private int code, angle, next, arrive = -1, left = -1, at, way;
     private String far = "", unit = "", road = "", lanes = "", rest = "", restUnit = "";
     private final Set<Integer> known = new HashSet<>(); private String news = "";
     boolean limits;                                      // only where these signals have been seen on the road (Recorder.guidance)
-    private int limit, camera, off, from, steps; private boolean fast, heard; private long heardAt;        // off, from = m to the camera now and when it was first told, steps = how often that got shorter
+    private int limit, camera, section, off, from, steps; private boolean fast, heard; private long heardAt;        // section = SECTION, INSIDE or 0. off, from = m to the camera, inside a section to its end, now and when it was first told. steps = how often that got shorter
     private int seen, gone; private long goneAt;         // the camera at the last look, the one that was passed last, and when
     private final Set<String> kinds = new HashSet<>(); private int marks = 300;      // lines about limits and cameras that may still go into the log
 
@@ -91,20 +95,27 @@ final class Cluster {
         for (; i + 1 < end && (b[i] | b[i + 1]) != 0; i += 2) s.append((char) (b[i] | b[i + 1] << 8));
         return s.toString().trim() + (cut && i + 1 >= end ? "…" : "");
     }
-    /** From the left, each with 1 if it is one to take and the directions of its arrows. Empty if there are more than the log holds, or anything unknown is among them */
+    /**
+     * From the left, each as Turn.lanes has it. Two bits of a lane's byte say how an arrow is drawn: 1 white, 2 blue, which is the one to take, 3 gray, 0 not at all. A lane without any arrow keeps its place.
+     * Empty if there are more than the log holds, or anything unknown is among them
+     */
     private String lanes(int end) {
-        StringBuilder s = new StringBuilder();
+        StringBuilder s = new StringBuilder(); boolean any = false;
         for (int i = 0; i < b[9]; i++) {
-            int a = 27 + 3 * i;
-            if (a + 3 > end || b[11 + i] < 1 || b[11 + i] > 2 || Math.max(b[a], Math.max(b[a + 1], b[a + 2])) >= TO.length) return odd(end);
-            s.append(i == 0 ? "[" : ",[").append(b[11 + i] - 1);
-            for (int k = a; k < a + 3; k++) if (b[k] > 0) s.append(',').append(TO[b[k]]);
-            s.append(']');
+            int take = 0, n = 0, looks = b[11 + i]; StringBuilder to = new StringBuilder();
+            if (30 + 3 * i > end || looks > 63) return odd(end);
+            for (int k = 27 + 3 * i; k < 30 + 3 * i; k++, looks >>= 2) {
+                if (b[k] == 0 || (looks & 3) == 0) continue;
+                if (b[k] >= TO.length || TO[b[k]] == NOT) return odd(end);
+                if ((looks & 3) == 2) take |= 1 << n;
+                to.append(',').append(TO[b[k]]); n++;
+            }
+            s.append(i == 0 ? "[" : ",[").append(take).append(to).append(']'); any |= n > 0;
         }
-        if (s.length() > 0) first(0x401, "lanes");
+        if (!any) return "";
+        first(0x401, "lanes");
         return s.toString();
     }
-
     /** Written down once for each number of lanes, as they came, to find out what they mean. There are no names in them */
     private String odd(int end) { StringBuilder s = new StringBuilder("lanes that cannot be read, ").append(b[9]).append(':'); for (int i = 10; i < end; i++) s.append(' ').append(Integer.toHexString(b[i])); first(0x500 + b[9], s.toString()); return ""; }
 
@@ -113,15 +124,15 @@ final class Cluster {
         int kind = (b[19] & 15) < 9 ? b[19] & 15 : 0; StringBuilder s = new StringBuilder(); for (int i = 8; i < 24; i++) if (i != 16 && i != 17) s.append(' ').append(Integer.toHexString(b[i]));
         if (kinds.add(s.toString())) mark("limit signal" + s);        // what the other values in it mean is not known
         if (kind != camera) mark(kind == 0 ? "camera " + camera + " passed" : "camera " + kind + " ahead, limit " + b[17]);
-        limit = b[17] > 150 ? 0 : b[17]; camera = kind; fast = (b[9] >> 2 & 3) == 1; if (kind == 0) passed();
+        limit = b[17] > 150 ? 0 : b[17]; camera = kind; fast = (b[9] >> 2 & 3) == 1; if (kind == 0) { passed(); section = 0; }
     }
-    /** One word of the stock map about the way to its camera. A few meters more are still the same one: the position jitters */
+    /** One word of the stock map about the way to its camera. A few meters more are still the same one: the position jitters. Inside a section it tells of the other cameras there as well, once they are near, and then of its end again */
     private void stock(String s) {
         Matcher m = CAMERA.matcher(s); if (!m.find()) { if (kinds.add("")) mark("the stock map tells of a camera in words that cannot be read"); return; }
-        String kind = m.group(1) + " " + m.group(2) + " " + m.group(3); int way = Integer.parseInt(m.group(4));
+        String kind = m.group(1) + " " + m.group(2) + " " + m.group(3); int way = Integer.parseInt(m.group(4)), type = Integer.parseInt(m.group(2)), is = type == 120 ? SECTION : type == 1 ? INSIDE : 0;
         if (kinds.add(kind)) mark("the stock map tells of a camera " + kind + " in " + way + " m");
-        if (way > off + 30) { passed(); from = way; } else if (way < off) steps++;
-        off = way; heard = true;
+        if (way > off + 30 || is != section) { passed(); from = way; } else if (way < off) steps++;
+        off = way; section = is; heard = true;
     }
     private void passed() { if (steps > 0) mark("the way to a camera went from " + from + " to " + off + " m in " + steps + " steps"); steps = 0; }
     private void mark(String s) { if (marks-- > 0) say(s); }
@@ -132,7 +143,7 @@ final class Cluster {
         else if (on && odometer - at >= SILENT) { say("closed, " + (odometer - at) / 10 + " km without a word"); over(); }
     }
     /** The log has ended: nothing is known any more */
-    void lost() { over(); limit = camera = off = steps = seen = gone = 0; fast = false; }
+    void lost() { over(); limit = camera = section = off = steps = seen = gone = 0; fast = false; }
     void over() { on = false; far = unit = road = lanes = rest = restUnit = ""; next = 0; arrive = left = -1; }
 
     /** Whether there is guidance now */
@@ -152,7 +163,8 @@ final class Cluster {
         if (heard || !moving && now - heardAt < STALE_MS) heardAt = now; heard = false;
         if (camera == 0 && seen > 0) { gone = seen; goneAt = now; } seen = camera;
         int c = camera == gone && off < NEAR && now - goneAt < STALE_MS ? 0 : camera;       // the position on the stock map can jump back a little: then the camera just passed is ahead again for half a second
-        return limit == 0 && c == 0 && !fast ? FREE : "{\"limit\":" + limit + ",\"camera\":" + c + ",\"fast\":" + fast + (c > 0 && steps > 1 && off > 0 && off <= FAR && now - heardAt < STALE_MS ? ",\"far\":" + Ahead.way(off, false) : "") + "}";
+        if (c > 0 && section > 0) c = section;
+        return limit == 0 && c == 0 && !fast ? FREE : "{\"limit\":" + limit + ",\"camera\":" + c + ",\"fast\":" + fast + (c > 0 && steps > 1 && off > 0 && (off <= FAR || c == INSIDE) && now - heardAt < STALE_MS ? ",\"far\":" + Ahead.way(off, false) : "") + "}";
     }
     /** For the log, since the last call: when guidance started and ended, and what came for the first time. Numbers and kinds only, no names. null if there is nothing */
     String news() { String s = news; news = ""; return s.isEmpty() ? null : s; }

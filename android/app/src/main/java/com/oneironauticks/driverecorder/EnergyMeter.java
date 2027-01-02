@@ -78,10 +78,15 @@ public final class EnergyMeter {
     /**
      * Count from right after ignition: this car's counters go to 0 at ignition, so even the first value was used in this drive. Call before the first feed.
      * last = ups() of the drive before (0 if there is none). If the counters are not below it at the first reading, only the head unit restarted, and what they hold belongs to that drive.
+     * sec = how long the ignition can have been on at the first reading, at most. The counters start with the high voltage, and that can come on earlier, to heat the car up or to charge it. Then the climate, the electronics and the battery care hold more than they can have used in this time.
+     * The cluster leaves that out, so for these the drive begins at the first reading.
      */
-    public void sinceStart(int last) { zero = true; floor = last; }
+    public void sinceStart(int last, double sec) { zero = true; floor = last; most = 10 + HEAT * sec; }
     private static final double EARLY = 2000;                  // Wh. If a counter is larger than this right after ignition, it did not start from 0
-    private boolean zero; private int floor;
+    private static final double HEAT = 8 / 3.6;                // Wh per second. A standing car does not use more, even when it heats at its strongest. The 10 Wh above are one step of the electronics
+    private boolean zero, warmed; private int floor; private double most;
+    /** What was used before the ignition came on and is not counted (Wh) */
+    public double warm;
     private static final double JUMP = 1000;                   // Wh. A gain this large at once is charging and not regen: the car was charged, and the first reading came after it had already left P
     private double[] before;
 
@@ -93,7 +98,7 @@ public final class EnergyMeter {
         if (before == null) { before = new double[c.length]; java.util.Arrays.fill(before, Double.NaN); }
         if (!again) { again = true; still = parked; stoodAt = stood; }
         int up = ups(raw); if (up >= 0) { ups = up; if (floor > 0 && up >= floor) zero = false; floor = 0; }
-        double was = parts();
+        double was = parts(); warmed = zero(c[ONLY_UP + 2]) + zero(c[ONLY_UP + 3]) + zero(c[ONLY_UP + 4]) + zero(c[ONLY_UP + 5]) > most;
         int less = 0; for (int i = ONLY_UP; i < c.length; i++) if (c[i] < before[i]) less += i < ONLY_UP + 2 ? 2 : 1;          // regen alone is enough. The electronics alone also come back to 0 when their one byte is full
         if (less > 0 && !low) low = true;             // a value that never falls has fallen: the ignition was turned off and on so it started over, or one bad value came in. If it happens again next time, it did start over
         else {
@@ -167,6 +172,7 @@ public final class EnergyMeter {
         double b = before[i];
         if (Double.isNaN(v)) return v;
         before[i] = v;
+        if (Double.isNaN(b) && zero && warmed && i > ONLY_UP + 1) { warm += v; return 0; }
         if (Double.isNaN(b)) return zero && Math.abs(v) <= EARLY ? v : 0;
         if (all || again && Math.abs(v) < Math.abs(b) * (i < ONLY_UP ? 0.5 : 1)) return v;
         if (i == 0 && v == 0) { before[i] = b; return 0; }          // the total output goes to 0 with the ignition, while the others keep their values: nothing came back
@@ -198,7 +204,7 @@ public final class EnergyMeter {
     }
 
     /** Totals by use (Wh). Compared with the stock energy tab */
-    public String report() { return "motor " + Math.round(motor) + " regen " + Math.round(regen) + " climate " + Math.round(climate) + " electronics " + Math.round(elec) + " battery care " + Math.round(battery) + " Wh, lost on the way " + Math.round(lost()) + " Wh (" + percent(loss.part) + ") and by time " + Math.round(ON * driving) + " Wh, battery heard " + Math.round(heard) + " Wh for " + Math.round(same) + ", in P " + Math.round(heardP) + " for " + Math.round(sameP) + ", so " + Math.round(more()) + " more"; }
+    public String report() { return "motor " + Math.round(motor) + " regen " + Math.round(regen) + " climate " + Math.round(climate) + " electronics " + Math.round(elec) + " battery care " + Math.round(battery) + " Wh, lost on the way " + Math.round(lost()) + " Wh (" + percent(loss.part) + ") and by time " + Math.round(ON * driving) + " Wh, battery heard " + Math.round(heard) + " Wh for " + Math.round(same) + ", in P " + Math.round(heardP) + " for " + Math.round(sameP) + ", so " + Math.round(more()) + " more" + (warm > 0 ? ", before the ignition " + Math.round(warm) + " Wh" : ""); }
     static String percent(double part) { return Math.round(part * 1000) / 10.0 + "%"; }
 
     /** Power in use now, kW: drivetrain (negative when regen is larger), climate, electronics, battery care. raw = values read in the order of POWER. The drivetrain is NaN if the motors cannot be read. Same math as the power usage on the stock split screen. */

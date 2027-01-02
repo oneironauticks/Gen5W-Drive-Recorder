@@ -8,7 +8,7 @@ The road name and the numbers in the picture are only examples.
 
 ## What the box shows
 - The next turn, how far it is, and the road name
-- The lanes, with the ones to take highlighted
+- The lanes, with the ones to take highlighted. If such a lane has several arrows, the ones you don't follow are faint
 - The turn after that, or the distance to the destination if there is none
 - The arrival time, or the time left
 
@@ -30,8 +30,9 @@ On Korean firmware, the app also shows the speed limit and the camera ahead. The
 - The label below it is the kind of camera: "Speed camera", "Red light and speed" or "Red light camera". For any other kind it says "Camera".
 - Your speed turns red when the stock map warns that you are too fast.
 - You also see how far the camera is. On a test drive the distance first appeared about 200 m before a camera on a 30 km/h road, 400 m at 60 and 700 m at 100.
+- "Avg. speed check" marks a stretch of road where your average speed is checked. You first see how far away it starts, and once you are in it, how much is left, such as "5.3 km left". If another camera comes up on the way, the app shows that one until you have passed it.
 
-The app has picked up the limits, the cameras and the distances on a drive in Korea. On other firmware it doesn't read any of this.
+The app has picked up the limits, the cameras and the distances on a drive in Korea. Average-speed checks were added from the log of such a drive and haven't been tried in a car yet. On other firmware the app doesn't read any of this.
 
 ## Where the guidance comes from
 The app reads the messages the car sends to the cluster, so it doesn't matter what is guiding you: the stock map, Android Auto, CarPlay or a turn-by-turn package for NEMESIS. If there is no guidance on the cluster, there is none in the app. In some cars, guidance from a phone reaches the cluster only with a turn-by-turn package.
@@ -50,7 +51,7 @@ Guidance from the stock map, Android Auto and CarPlay has been confirmed in a ca
 
 ## What the app reads
 - The messages are in the car's system log. The app asks for the lines of a single stock program, the one that sends them, and uses only the ones about the route and the speed limit.
-- On Korean firmware, it also asks for the lines the stock map writes, to learn how far the camera is. It uses only the line about the camera and drops the others at once.
+- On Korean firmware, it also asks for the lines the stock map writes, to learn how far the camera is and whether it checks your average speed. It uses only the line about the camera and drops the others at once.
 - Road names stay in memory while you are being guided. The app never saves them, writes them to a log or shares them, and it ignores the name of the destination.
 - During guidance, while the app is on the screen, it also asks the running programs of the car whether they know the turns ahead. The question carries no data.
 - The app sends nothing to the cluster.

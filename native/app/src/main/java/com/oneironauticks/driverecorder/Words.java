@@ -70,7 +70,9 @@ final class Words {
         return v.on && v.parked ? say("주차 중", "Parked") : "";          // that it is recording is on the record button and on the menu
     }
     /** The camera ahead. What the stock map means by the other kinds is not known, so they are just a camera */
-    static String camera(int kind) { return kind == Live.SPEED ? say("과속 단속", "Speed camera") : kind == Live.BOTH ? say("신호·과속", "Red light and speed") : kind == Live.LIGHT ? say("신호 단속", "Red light camera") : say("단속", "Camera"); }
+    static String camera(int kind) { return kind == Cluster.SECTION || kind == Cluster.INSIDE ? say("구간단속", "Avg. speed check") : kind == Live.SPEED ? say("과속 단속", "Speed camera") : kind == Live.BOTH ? say("신호·과속", "Red light and speed") : kind == Live.LIGHT ? say("신호 단속", "Red light camera") : say("단속", "Camera"); }
+    /** How far the camera is, or what is left of the section */
+    static String away(Live v) { return v.camera == Cluster.INSIDE && !v.away.isEmpty() ? v.away + say(" 남음", " left") : v.away; }
     static String[] uses() { return Lang.ko() ? new String[] { "구동계", "공조", "전장", "배터리 케어" } : new String[] { "Drive", "Climate", "Devices", "Battery" }; }
     static String view(int mode) { return mode == Ground.NORTH ? say("북쪽 위", "North up") : mode == Ground.AHEAD ? say("진행 방향", "Heading up") : "3D"; }
 }

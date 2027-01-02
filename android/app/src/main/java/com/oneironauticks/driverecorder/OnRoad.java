@@ -49,7 +49,7 @@ abstract class OnRoad {
     /** How many points are in the record */
     int count() { return n; }
     private static double metres(int north, int east, int lat) { return Math.hypot(north, east * Math.cos(Math.toRadians(lat / 1e6))) * .111195; }
-    private void keep(int[] p) { if (p[7] < 0) return; boolean on = p[5] != Follow.NONE; moved[2 * p[7]] = on ? p[5] - p[1] : 0; moved[2 * p[7] + 1] = on ? p[6] - p[2] : 0; }
+    private void keep(int[] p) { if (p[7] >= 0) Follow.by(p, moved, p[7]); }
     /** Everything that waits gets its final place now */
     void settle() { try { follow.settle(); } catch (RuntimeException e) { broke(e); } }
 
@@ -62,18 +62,21 @@ abstract class OnRoad {
         return all;
     }
     int waiting() { return follow.waiting(); }
-    /** How far each recorded point has to be moved to lie on its road: north, east, degrees x 1,000,000. 0, 0 = shown where it was measured */
+    /** How far each recorded point has to be moved to lie on its road (Follow.by). 0, 0 also while that is not known yet */
     int[] moved() { return Arrays.copyOf(moved, 2 * n); }
     /** The same, worked out from the record (Follow.whole) for the points from number first on: those from before the app came back, or those of a tunnel */
     void put(int first, int[] by) { System.arraycopy(by, 0, moved, 2 * first, Math.min(by.length, 2 * (n - first))); }
 
     private void broke(RuntimeException e) { broken = true; note("roads: given up for this drive: " + e); follow.leave(); }
 
-    /** One line about the drive: how much of it was on a road of the map, and how far beside it the car was measured. No coordinates. Up to three points in a row can have been measured right on the road by chance: the road was left when there are four */
+    /**
+     * One line about the drive, without the points that have no final place yet: how much of it was on a road of the map, how far beside it the car was measured, and how often it was beside every road.
+     * The points of a tunnel are right on the road from the start and say nothing about that distance. No coordinates
+     */
     String report() {
-        double[] far = new double[n]; int on = 0, off = 0, alone = 0;
-        for (int i = 0; i < n; i++) { double d = metres(moved[2 * i], moved[2 * i + 1], lat); if (d > 0) { far[on++] = d; alone = 0; } else if (++alone == 4) off++; }
-        Arrays.sort(far, 0, on);
-        return "roads: " + (n == 0 ? 0 : 100 * on / n) + " % of " + n + " points on a road" + (on == 0 ? "" : ", moved " + Math.round(far[on / 2] * 10) / 10.0 + " m (half) and " + Math.round(far[on * 95 / 100] * 10) / 10.0 + " m (95 %)") + ", left alone " + off + " times, " + nets + " nets read, longest " + slow + " ms";
+        int all = Math.max(0, n - waiting()), on = 0, k = 0, off = 0; double[] far = new double[all]; boolean was = true;
+        for (int i = 0; i < all; i++) { double d = metres(moved[2 * i], moved[2 * i + 1], lat); if (d > .2) far[k++] = d; if (d > 0) on++; else if (was) off++; was = d > 0; }
+        Arrays.sort(far, 0, k);
+        return "roads: " + (all == 0 ? 0 : 100 * on / all) + " % of " + all + " points on a road" + (k == 0 ? "" : ", moved " + Math.round(far[k / 2] * 10) / 10.0 + " m (half) and " + Math.round(far[k * 95 / 100] * 10) / 10.0 + " m (95 %)") + ", left alone " + off + " times, " + nets + " nets read, longest " + slow + " ms";
     }
 }
