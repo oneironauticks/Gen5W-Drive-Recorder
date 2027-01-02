@@ -124,8 +124,6 @@ The maps and the free space in the picture are only examples.
 
 If the drive has the map for where you are, you can also press "Copy from USB" on the Map screen itself.
 
-This hasn't been tested in a car yet.
-
 ### Install maps along with the app
 Put the map files at the top level of the USB drive, next to `NEMESIS.data` and the zip file, and install as usual. The maps are installed along with the app.
 
