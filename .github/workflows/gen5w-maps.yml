@@ -76,6 +76,7 @@ jobs:
         if: matrix.computer == 'macos-latest'
         run: |
           ./pack.sh
+          dist/macos/gen5w-maps --version
           shasum -a 256 dist/*/gen5w-maps*
       - uses: actions/upload-artifact@v7
         if: matrix.computer == 'macos-latest'
@@ -92,19 +93,21 @@ jobs:
       matrix:
         include:
           - { computer: windows-latest, file: gen5w-maps-windows.zip }
-          - { computer: macos-latest, file: gen5w-maps-macos.tar.gz }
+          - { computer: macos-15-intel, file: gen5w-maps-macos.tar.gz }
           - { computer: ubuntu-latest, file: gen5w-maps-linux-x64.tar.gz }
           - { computer: ubuntu-24.04-arm, file: gen5w-maps-linux-arm64.tar.gz }
     runs-on: ${{ matrix.computer }}
     defaults:
       run:
+        shell: bash
         working-directory: .
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: gen5w-maps
       - if: runner.os == 'Windows'
-        run: unzip gen5w-maps-windows.zip
+        shell: pwsh
+        run: Expand-Archive gen5w-maps-windows.zip .
       - if: runner.os != 'Windows'
         run: cat ${{ matrix.file }} | tar xz gen5w-maps
       - run: |
