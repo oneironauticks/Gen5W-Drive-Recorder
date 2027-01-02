@@ -21,7 +21,7 @@ func TestWindow(t *testing.T) {
 		b, err := exec.Command("cmd", "/c", "start", "gen5w maps", "/wait", os.Args[0], "-test.run=TestWindow").CombinedOutput()
 		text, _ := os.ReadFile(file)
 		t.Logf("%v %s\n%s", err, b, text)
-		contains(t, string(text), "own window true, asks true, live true, exit code 0", "go back: baden-württemberg", "Chosen: Kansai, Japan; Baden-Württemberg, Germany", "100%", "The maps are in")
+		contains(t, string(text), "own window true, asks true, live true, exit code 0", "go back: baden-württemberg", "Chosen: Kansai, Japan; Baden-Württemberg, Germany", "Baden-Württemberg, Germany  3 MB, done", "The maps are in") // written over the line with the progress
 		return
 	}
 	fast, _, folder := world(t, aMap(20000, 3<<20))

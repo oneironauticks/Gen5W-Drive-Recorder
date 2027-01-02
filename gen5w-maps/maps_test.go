@@ -504,7 +504,7 @@ func TestPlace(t *testing.T) {
 	has(t, b, body, "kansai.map")
 	contains(t, text, "ONE  FAT32  28.0 GB free", "TWO  APFS  500 MB free  (the car can't read this format)", "no such number or folder", "FAT32 or exFAT")
 	typed("1")
-	contains(t, expect(t, 0, "get", "kansai"), "Eject the USB drive")
+	contains(t, expect(t, 0, "get", "kansai"), "Kansai, Japan  1 MB, done", "Eject the USB drive") // 1000 bytes
 	has(t, a, body, "kansai.map")
 	typed(folder)
 	contains(t, expect(t, 0, "get", "kansai"), "Copy them to the top folder of a USB drive")

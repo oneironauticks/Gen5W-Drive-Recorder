@@ -338,7 +338,7 @@ func download(maps []*entry, folder string, usb bool) error {
 			failed++
 			line(fmt.Sprintf("%s  %s", name, reason(err)))
 		} else {
-			line(fmt.Sprintf("%s  %s MB, done (%s)", name, group(int(j.offers[0].size/1e6)), day(j.offers[0].head)))
+			line(fmt.Sprintf("%s  %s MB, done (%s)", name, megabytes(j.offers[0].size), day(j.offers[0].head)))
 		}
 		newLine()
 		var full diskError
@@ -446,6 +446,9 @@ func (j *job) take(f *os.File, link string, m *meter) error {
 	return nil
 }
 
+// megabytes is a size as in the list of maps: the smallest ones count as 1.
+func megabytes(size int64) string { return group(int(max(1, (size+500000)/1000000))) }
+
 func day(h head) string { return time.UnixMilli(h.date).UTC().Format(time.DateOnly) }
 
 // reason is an error in words for the user.
@@ -481,7 +484,7 @@ func (m *meter) show(done int64) {
 	speed := float64(done-m.from) / max(now.Sub(m.began).Seconds(), 0.001)
 	rest := int(float64(m.size-done) / max(speed, 1))
 	line(fmt.Sprintf("%s  %3d%%  %s / %s MB  %.1f MB/s  %d:%02d left",
-		m.name, done*100/m.size, group(int(done/1e6)), group(int(m.size/1e6)), speed/1e6, rest/60, rest%60))
+		m.name, done*100/m.size, group(int(done/1e6)), megabytes(m.size), speed/1e6, rest/60, rest%60))
 }
 
 var shown int // the width of the line that is on the screen now
