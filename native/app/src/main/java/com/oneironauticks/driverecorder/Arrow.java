@@ -148,8 +148,8 @@ final class Arrow {
     }
     /** A print of a shoe, turned a little outward. x, y = its heel */
     private static void foot(Canvas c, Skin s, float x, float y, float turn, int ink) { c.save(); c.rotate(turn, x, y); s.box(c, x - 2.9f, y - 13, 5.8f, 7.8f, 2.8f, ink); s.box(c, x - 2.4f, y - 4, 4.8f, 4, 1.8f, ink); c.restore(); }
-    /** The arrow of a lane. go = one direction or more, in degrees */
-    static void lane(Canvas c, Paint p, float x, float y, float size, float line, int ink, int[] go) { Lines l = new Lines(); l.lane(go); l.draw(c, p, x, y, size, line, ink, 0); }
+    /** The arrows of a lane (Turn.lanes). If only some of them are to be taken, the others are faint */
+    static void lane(Canvas c, Paint p, float x, float y, float size, float line, int ink, int faint, int[] lane) { Lines l = new Lines(); l.lane(lane); l.draw(c, p, x, y, size, line, ink, faint); }
 
     /** Lines in units of their own, and how far they reach. We come from below, and the roads part near 0, 0 */
     private static final class Lines {
@@ -166,12 +166,12 @@ final class Arrow {
         /** The road beside a flag */
         void beside() { arm(way, 14, 0, 0, 12, 3.4f); }
         /** Several directions: the sharper one leaves the lane earlier, and one straight on keeps some distance to the others */
-        void lane(int[] go) {
-            if (go.length == 1) { road(go[0], NONE); return; }
-            boolean on = false, back = false; for (int a : go) { on |= a == 0; back |= Math.abs(a) == 180; }
-            for (int a : go) {
-                int k = Math.abs(a); boolean wide = on && k == 45; float y = k == 180 ? 4 : back ? -6 : wide ? 3 : k > 90 ? 0 : (k - 54) / 9f;
-                arm(way, 10, y, wide ? a / 3 * 4 : a, k == 0 ? 11 + y : wide ? 11 : 10, 3.5f);
+        void lane(int[] lane) {
+            if (lane.length == 2) { road(lane[1], NONE); return; }
+            boolean on = false, back = false; for (int i = 1; i < lane.length; i++) { on |= lane[i] == 0; back |= Math.abs(lane[i]) == 180; }
+            for (int i = 1; i < lane.length; i++) {
+                int a = lane[i], k = Math.abs(a); boolean wide = on && k == 45; float y = k == 180 ? 4 : back ? -6 : wide ? 3 : k > 90 ? 0 : (k - 54) / 9f;
+                arm(lane[0] == 0 || (lane[0] >> i - 1 & 1) == 1 ? way : other, 10, y, wide ? a / 3 * 4 : a, k == 0 ? 11 + y : wide ? 11 : 10, 3.5f);
             }
         }
         /** Into a roundabout, or out of one */

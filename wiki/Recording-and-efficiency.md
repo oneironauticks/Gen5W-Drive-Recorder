@@ -18,7 +18,7 @@ This switch on the Drive screen decides what happens while the car stands in P. 
 Leave it on if you want the efficiency to match the instrument cluster, which also counts idling. You can change the switch during a drive, and the efficiency is then worked out again for the whole drive.
 
 ## How efficiency is counted
-To match the instrument cluster, the app divides the distance by the energy that has left the battery. Energy recovered by braking is subtracted, and charging isn't counted.
+To match the instrument cluster, the app divides the distance by the energy that has left the battery. Energy recovered by braking is subtracted, and charging isn't counted. Like the cluster, the app starts counting when you turn the car on, so energy used to warm up the car before that is left out.
 
 During a recording, the app reads the battery's voltage and current from the values the stock system passes around in the head unit, and adds up the energy from them.
 
@@ -54,7 +54,7 @@ The app uses the efficiency unit that is set in the car.
 | mi/kWh | mi, mph | ft, mi |
 
 - When you change the unit in the car, the app follows within a few seconds. Past drives, the efficiency trend and shared photos change too.
-- The color of the route changes every 30 km/h, or every 20 mph.
+- The color of the route changes every 30 km/h, or every 20 mph. From slow to fast it is violet, blue, green, yellow and red.
 - GPX files always use meters.
 
 Only km/kWh has been tested in a car so far.

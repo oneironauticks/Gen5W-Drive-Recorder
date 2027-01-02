@@ -2,7 +2,6 @@ package com.oneironauticks.driverecorder;
 
 import android.graphics.Canvas;
 
-import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -69,8 +68,9 @@ final class Guide extends Hud {
         if (lanes) {
             float one = cell(w), x = (w - one * t.lanes.length) / 2, y = head + 5, size = Math.min(30, one - 4);
             for (int[] a : t.lanes) {
-                boolean mine = a[0] == 1; if (mine) s.box(c, x + 2, y, one - 4, 38, Math.min(14, one / 3), s.tone[0]);
-                if (a.length > 1) Arrow.lane(c, s.p, x + (one - size) / 2, y + 19 - size / 2, size, 2.5f, mine ? s.toneIn[0] : s.line2, Arrays.copyOfRange(a, 1, a.length));
+                boolean mine = a[0] > 0; if (mine) s.box(c, x + 2, y, one - 4, 38, Math.min(14, one / 3), s.tone[0]);
+                if (a.length > 1) Arrow.lane(c, s.p, x + (one - size) / 2, y + 19 - size / 2, size, 2.5f, mine ? s.toneIn[0] : s.line2, s.toneIn[0] & 0xffffff | 0x59000000, a);
+                else s.dot(c, x + one / 2, y + 19, 3, s.line2);         // a lane without an arrow is still a lane to count
                 x += one;
             }
         }

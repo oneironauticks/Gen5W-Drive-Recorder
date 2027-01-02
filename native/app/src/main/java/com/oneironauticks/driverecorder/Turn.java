@@ -14,7 +14,7 @@ final class Turn {
     final String far, unit;
     /** The road, or what else was sent in its place. Empty without it */
     final String road;
-    /** From the left, each { 1 if it is one to take, then where it leads in degrees }. null without them */
+    /** From the left, each { which of its arrows to take, 1, 2 and 4 added up, then where they point in degrees }. Only the first number if nothing is drawn on it. null without them */
     final int[][] lanes;
     /** The turn after this one, with an arrow and a distance. null without it */
     final Turn then;

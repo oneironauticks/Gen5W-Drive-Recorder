@@ -13,7 +13,7 @@ Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly o
 - Shows distance, time, average and top speed, efficiency and altitude.
 - Shows how much power the car is using right now, split into drive, climate, devices and battery care. While the car is charging, it shows the charging power.
 - Shows turn guidance on the map while the instrument cluster is guiding you: the next turn, the distance, the road name and the lanes.
-- On Korean firmware, shows the speed limit and the next speed camera or red light camera, taken from the stock map.
+- On Korean firmware, shows the speed limit, the next speed or red light camera, and the distance left where your average speed is checked. All of it comes from the stock map.
 - Starts recording when you shift out of P and stops when you turn the car off. If you would rather start it yourself, turn off Auto start.
 - Counts efficiency like the instrument cluster, including the energy used while you wait in P. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. To leave out the energy used in P, turn off Include idling.
 - Uses the efficiency unit set in the car: km/kWh, kWh/100km or mi/kWh. With mi/kWh, you see miles, mph and feet.
