@@ -71,20 +71,14 @@ jobs:
           go run . get monaco --to "$GEN5W_USB"
           ls -l "$GEN5W_USB"
 
-  pack:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: gen5w-maps/go.mod
-          cache: false
+      # one of the Macs also packs, so that nothing has to wait for another one
       - name: Make the files of a release
+        if: matrix.computer == 'macos-latest'
         run: |
-          go version
           ./pack.sh
           shasum -a 256 dist/*/gen5w-maps*
       - uses: actions/upload-artifact@v7
+        if: matrix.computer == 'macos-latest'
         with:
           name: gen5w-maps
           path: gen5w-maps/dist/gen5w-maps-*
@@ -92,7 +86,7 @@ jobs:
 
   # the packed files on the systems they are for, unpacked the way the README says
   packed:
-    needs: pack
+    needs: test
     strategy:
       fail-fast: false
       matrix:
@@ -117,3 +111,5 @@ jobs:
           ls -l
           ./gen5w-maps --help
           ./gen5w-maps list japan
+      - continue-on-error: true # the server may be down
+        run: ./gen5w-maps get monaco --to .
