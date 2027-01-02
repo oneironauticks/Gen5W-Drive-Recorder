@@ -9,15 +9,17 @@ Gen5W Drive Recorder is a trip-logging app for electric cars. It runs directly o
 ## What it does
 
 ### Drive
-- Draws your route on the map, colored by speed.
+- Draws your route along the roads on the map, colored by speed. Where the map has no road, the route stays where GPS measured it.
 - Shows distance, time, average and top speed, efficiency and altitude.
 - Shows how much power the car is using right now, split into drive, climate, devices and battery care. While the car is charging, it shows the charging power.
+- Shows turn guidance on the map while the instrument cluster is guiding you: the next turn, the distance, the road name and the lanes.
+- On Korean firmware, shows the speed limit, the next speed or red light camera, and the distance left where your average speed is checked. All of it comes from the stock map.
 - Starts recording when you shift out of P and stops when you turn the car off. If you would rather start it yourself, turn off Auto start.
 - Counts efficiency like the instrument cluster, including the energy used while you wait in P. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. To leave out the energy used in P, turn off Include idling.
 - Uses the efficiency unit set in the car: km/kWh, kWh/100km or mi/kWh. With mi/kWh, you see miles, mph and feet.
 - Keeps drawing your route in tunnels where GPS drops out, using the car's speed and the roads on the map.
 
-The details are in [Recording and efficiency](../../wiki/Recording-and-efficiency).
+The details are in [Recording and efficiency](../../wiki/Recording-and-efficiency) and [Guidance](../../wiki/Guidance).
 
 ### History
 ![History](docs/pictures/history-en.png)
@@ -36,7 +38,7 @@ See how your efficiency over the last week, month or year compares with the peri
 
 The app uses OpenStreetMap maps stored in the car, so you don't need internet while driving. There are maps for 401 regions around the world. You can add them over Wi-Fi or from USB, and the app tells you when a newer version is out. It also shows how much storage is left, and lets you choose where maps are stored, move them, and delete the ones you no longer need.
 
-You can view the map north up, heading up or in 3D, and zoom in to a 5 m scale. Drives are recorded even where you have no map.
+You can view the map north up, heading up or in 3D, and zoom in to a 5 m scale. Up close, roads are drawn about as wide as they are. Drives are recorded even where you have no map.
 
 The app has day and night screens and works in English and Korean. When you open the stock panel on the right, the layout adjusts to the space that is left. In valet mode it hides your route and past drives.
 
@@ -71,6 +73,7 @@ Updating keeps your recordings and maps. **Uninstalling the app also deletes you
 ## Privacy
 - Your routes and recordings are stored only in the car. They leave it only when you share them.
 - The only server the app connects to is the map server (`download.mapsforge.org`). It doesn't send your location there, but the server can see which map you download.
+- To show guidance and speed limits on the map, the app reads the messages sent to the instrument cluster from the car's system log. On Korean firmware, it also reads what the stock map writes there about cameras. It never saves or shares the road names.
 
 ## Building
 You need Python 3.8 or later, JDK 17 and the Android SDK. The commands are the same on macOS, Linux and Windows, except that on Windows you type `py drive.py` instead of `./drive.py`. Building on Linux and Windows hasn't been tested yet.
@@ -87,7 +90,7 @@ If you haven't used this computer for building before, start with [Setting up yo
 
 ## Documentation
 You can find the details in the [wiki](../../wiki/Home).
-- Recording: [Recording and efficiency](../../wiki/Recording-and-efficiency)
+- Driving: [Recording and efficiency](../../wiki/Recording-and-efficiency), [Guidance](../../wiki/Guidance)
 - Maps: [Maps](../../wiki/Maps), [Map list](../../wiki/Map-list)
 - Building: [Setting up your computer](../../wiki/Setting-up-your-computer), [Building](../../wiki/Building), [Signing key](../../wiki/Signing-key), [Packaging for NEMESIS](../../wiki/Packaging-for-NEMESIS)
 

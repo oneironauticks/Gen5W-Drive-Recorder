@@ -42,6 +42,11 @@ final class Vehicle {
         // counted by the stock telematics at every ignition. It starts before us, so it fills in the time before the app was running
         if (record == null && (record = make("com.hkmc.telematics.hscan.tm_interface.TM_HSCANAdapter")) != null) { home = method(record, "getStartOdometer", byte.class); drove = method(record, "getCarInfoEnginDriveTime"); stood = method(record, "getCarInfoEnginIdleTime"); mains = method(record, "getCCM_EvseMainsPwr"); evse = method(record, "getVCMS_EvsePwrDis"); }
     }
+    /** Whether this is Korean firmware. The second part of its name is the country: CVEV.KOR.0000.V040.001.261103 */
+    static boolean korean() {
+        try { return String.valueOf(Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.build.product")).matches("[^.]+\\.KOR\\..*"); }
+        catch (Exception | LinkageError e) { return false; }
+    }
     private Object make(String name) {
         if (absent.contains(name)) return null;
         try {

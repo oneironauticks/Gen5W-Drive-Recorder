@@ -18,16 +18,22 @@ This switch on the Drive screen decides what happens while the car stands in P. 
 Leave it on if you want the efficiency to match the instrument cluster, which also counts idling. You can change the switch during a drive, and the efficiency is then worked out again for the whole drive.
 
 ## How efficiency is counted
-The app divides the distance by the energy the car reports for the motors, climate, electronics and battery care. Energy recovered by braking is subtracted, and charging isn't counted.
+To match the instrument cluster, the app divides the distance by the energy that has left the battery. Energy recovered by braking is subtracted, and charging isn't counted. Like the cluster, the app starts counting when you turn the car on, so energy used to warm up the car before that is left out.
 
-The car's figure for the motors leaves out what is lost between the battery and the motors. The cluster counts that loss, so the app adds it: 7% of the energy the motors use for driving, to begin with.
+During a recording, the app reads the battery's voltage and current from the values the stock system passes around in the head unit, and adds up the energy from them.
 
-While you drive, the number can differ slightly from the one on the instrument cluster. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. The app also uses the difference to correct the 7% for the next drive. The 7% was measured on two city drives of 18 km, so on other roads the number can be a few percent off at first.
+- It only listens. It sends nothing to the car and changes no stock files.
+- If the head unit gets so busy that the app can't keep up, the app stops listening so the stock system doesn't have to wait for it. It tries again a minute later, and listens at most three times in one drive.
+- It listens only on the firmware listed under [Tested head units](../#tested-head-units).
+
+When it can't listen, the app uses what the car reports for the motors, climate, electronics and battery care. Added up, those figures are slightly different from what leaves the battery. So the app adds 5% of the energy the motors use for driving and 4.5 Wh for every minute out of P, and takes 14% off the electronics. These corrections come from three city drives, so on other roads the number can be a few percent off.
+
+While you drive, the number can differ slightly from the one on the instrument cluster. The next time you turn the car on, the cluster sends its final number for the last drive, and the recording takes it over. If the app couldn't listen on that drive, it also uses the difference to correct the 5% for the next one.
 
 In History, the title above the efficiency tells you which one you are looking at:
 
 - "From cluster" is the final number from the instrument cluster.
-- "From app" is the app's own calculation.
+- "From app" is the number the app worked out itself.
 
 A drive keeps the app's number in these cases:
 
@@ -48,13 +54,21 @@ The app uses the efficiency unit that is set in the car.
 | mi/kWh | mi, mph | ft, mi |
 
 - When you change the unit in the car, the app follows within a few seconds. Past drives, the efficiency trend and shared photos change too.
-- The color of the route changes every 30 km/h, or every 20 mph.
+- The color of the route changes every 30 km/h, or every 20 mph. From slow to fast it is violet, blue, green, yellow and red.
 - GPX files always use meters.
 
 Only km/kWh has been tested in a car so far.
 
 ## Efficiency trend
 "Week", "Month" and "Year" show the last 7 days, 30 days or 12 months next to the same length of time before that. The average is the total distance divided by the total energy, so a long drive counts for more than a short one. If you delete a drive, it also disappears from the trend.
+
+## Your route on the roads
+GPS is off by a few meters, and so is the map. The app uses your position, your direction and the distance driven to work out which road you are on, and draws your position and your route on that road. After a drive, it checks the whole route once more, now that it knows where you went. A drive recorded with an older version is checked the first time you open it.
+
+- Where the map has no road, such as in a parking lot, the route stays where GPS measured it. The same goes for places whose [map](Maps) isn't in the car.
+- Only the line on the screen and in shared photos is moved. The recorded positions, the distance, the efficiency and GPX files stay as measured.
+- Where two roads run side by side, the app can pick the wrong one.
+- At a scale of 100 m or closer, roads are drawn about as wide as they are. The map doesn't say how wide each road is, so the app uses a typical width for each type of road.
 
 ## Tunnels
 When GPS drops out, the app works out your position from the car's speed, and the screen says "No GPS, estimating position". If the tunnel is on a [map](Maps) stored in the car, the route follows the tunnel's road. Once GPS is back, the app corrects the part it estimated.

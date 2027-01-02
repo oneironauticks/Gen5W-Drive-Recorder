@@ -17,7 +17,7 @@ import org.oscim.utils.geom.LineClipper;
 /**
  * The route driven. A color for each speed band, with an outline below. An hour of driving has thousands of points, so it is split into three and only what changed is worked out again.
  * The old part (most of it): the worker thread (Work) does the math, and the render thread only puts the result on the chip. Only when KEEP more points have come, the zoom changed, or the car went far.
- * The recent part (about KEEP points): once per 1 second, when a point is added. The end up to the car: every frame, two points.
+ * The recent part (about KEEP points, and those whose places can still change): once per 1 second, when a point is added. The end up to the car: every frame, two points.
  */
 final class Trail extends BucketRenderer {
     /** Gives work to a thread that does not block the screen */
@@ -29,7 +29,7 @@ final class Trail extends BucketRenderer {
     /** Lines worked out relative to one place (pos) */
     private static final class Piece {
         final RenderBuckets edge = new RenderBuckets(), core = new RenderBuckets(); final MapPosition pos = new MapPosition();
-        boolean hasEdge, hasCore; int end, trip = -1, look = -1;        // up to where, of which drive, in which colors
+        boolean hasEdge, hasCore; int end, more, trip = -1, look = -1; double[] rest;        // up to where, of which drive, in which colors
         void place(GLViewport v) { pos.copy(v.pos); pos.scale = 1 << pos.zoomLevel; }
         boolean away(GLViewport v) { return v.pos.zoomLevel != pos.zoomLevel || Math.max(Math.abs(v.pos.x - pos.x), Math.abs(v.pos.y - pos.y)) * Tile.SIZE * pos.scale >= FAR; }
         void clear() { edge.clear(); core.clear(); hasEdge = hasCore = false; }
@@ -37,7 +37,7 @@ final class Trail extends BucketRenderer {
     }
     private final Work work; private final Runnable done;
     // put in by the main thread, taken out by the render thread
-    private double[] xy = {}; private int[] bands = {}; private int points, band, trip, look;
+    private double[] xy = {}, rest = {}; private int[] bands = {}, restBands = {}; private int points, more, band, trip, look;
     private LineStyle halo; private LineStyle[] lines;
     private double carX, carY; private boolean near;
     // only touched by the render thread
@@ -61,16 +61,19 @@ final class Trail extends BucketRenderer {
     }
     private static LineStyle style(int color, float width) { return LineStyle.builder().color(color).strokeWidth(width).fixed(true).cap(Paint.Cap.ROUND).build(); }
 
-    /** xy = coordinates with the whole world laid out as 0..1 (x, y, x, y, ...), bands = color index of the speed on the way to that point. Values up to count never change afterwards. restart = it does not continue what was given before */
-    synchronized void route(double[] xy, int[] bands, int count, boolean restart) { this.xy = xy; this.bands = bands; points = count; if (restart) trip++; }
+    /**
+     * xy = coordinates with the whole world laid out as 0..1 (x, y, x, y, ...), bands = color index of the speed on the way to that point. Values up to count never change afterwards. restart = it does not continue what was given before.
+     * rest, restBands = the points after them (more), whose places can still change: other arrays each time they do.
+     */
+    synchronized void route(double[] xy, int[] bands, int count, double[] rest, int[] restBands, int more, boolean restart) { this.xy = xy; this.bands = bands; points = count; this.rest = rest; this.restBands = restBands; this.more = more; if (restart) trip++; }
     /** The place of the car as shown now. Unless near, it is not joined to the end of the route. band = color of the speed now */
     synchronized void car(double x, double y, boolean near, int band) { carX = x; carY = y; this.near = near; this.band = band; }
 
     @Override public boolean setup() { chip = GLAdapter.gl.getString(GL.RENDERER) + ", " + GLAdapter.gl.getString(GL.VERSION); return super.setup(); }
 
     @Override public void update(final GLViewport v) {
-        final double[] xy; final int[] bands; final int n, trip, look; final LineStyle halo; final LineStyle[] lines; double x, y; boolean near; int band;
-        synchronized (this) { xy = this.xy; bands = this.bands; band = this.band; n = points; trip = this.trip; look = this.look; halo = this.halo; lines = this.lines; x = carX; y = carY; near = this.near; }
+        final double[] xy, rest; final int[] bands, restBands; final int n, more, trip, look; final LineStyle halo; final LineStyle[] lines; double x, y; boolean near; int band;
+        synchronized (this) { xy = this.xy; bands = this.bands; rest = this.rest; restBands = this.restBands; more = this.more; band = this.band; n = points; trip = this.trip; look = this.look; halo = this.halo; lines = this.lines; x = carX; y = carY; near = this.near; }
         if (halo == null) { setReady(false); return; }
         boolean swapped = false;
         final Piece got = made;
@@ -83,14 +86,17 @@ final class Trail extends BucketRenderer {
             busy = true; final Piece p = spare; p.place(v); p.trip = trip; p.look = look; p.end = n;
             work.run(new Runnable() { @Override public void run() { far.draw(p, xy, bands, 0, n, halo, lines); count++; made = p; done.run(); } });
         }
-        if (old.trip == trip && (swapped || recent.end != n || recent.trip != trip || recent.look != look || recent.away(v))) {
-            recent.clear(); recent.place(v); recent.end = n; recent.trip = trip; recent.look = look;
-            pen.draw(recent, xy, bands, Math.max(0, old.end - 1), n, halo, lines); recent.load();
+        if (old.trip == trip && (swapped || recent.end != n || recent.more != more || recent.rest != rest || recent.trip != trip || recent.look != look || recent.away(v))) {
+            recent.clear(); recent.place(v); recent.end = n; recent.more = more; recent.rest = rest; recent.trip = trip; recent.look = look;
+            int from = Math.max(0, old.end - 1), k = n - from; double[] all = new double[2 * (k + more)]; int[] b = new int[k + more];
+            System.arraycopy(xy, 2 * from, all, 0, 2 * k); System.arraycopy(rest, 0, all, 2 * k, 2 * more); System.arraycopy(bands, from, b, 0, k); System.arraycopy(restBands, 0, b, k, more);
+            pen.draw(recent, all, b, 0, k + more, halo, lines); recent.load();
         }
-        if (!near || n == 0) tail.clear();
-        else if (x != tailX || y != tailY || endBands[1] != band || tail.end != n || tail.trip != trip || tail.look != look || !tail.hasEdge || tail.away(v)) {
-            tail.clear(); tail.place(v); tail.end = n; tail.trip = trip; tail.look = look;
-            end[0] = xy[2 * n - 2]; end[1] = xy[2 * n - 1]; end[2] = tailX = x; end[3] = tailY = y; endBands[1] = band;
+        double[] to = more > 0 ? rest : xy; int last = 2 * (more > 0 ? more : n) - 2;            // the last point of the line
+        if (!near || last < 0) tail.clear();
+        else if (x != tailX || y != tailY || endBands[1] != band || end[0] != to[last] || end[1] != to[last + 1] || tail.trip != trip || tail.look != look || !tail.hasEdge || tail.away(v)) {
+            tail.clear(); tail.place(v); tail.trip = trip; tail.look = look;
+            end[0] = to[last]; end[1] = to[last + 1]; end[2] = tailX = x; end[3] = tailY = y; endBands[1] = band;
             pen.draw(tail, end, endBands, 0, 2, halo, lines); tail.load();
         }
         setReady(true);

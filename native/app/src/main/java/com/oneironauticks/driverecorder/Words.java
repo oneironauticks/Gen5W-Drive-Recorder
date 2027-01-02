@@ -25,6 +25,11 @@ final class Words {
     static String efficiency(Trip t) { return t == null || Double.isNaN(t.efficiency()) ? say("전비", "Efficiency") : t.car ? say("계기판 전비", "From cluster") : say("앱 계산 전비", "From app"); }
     /** The same on the shared photo, where there is room and whoever gets it does not know the screen */
     static String shared(Trip t) { return Lang.ko() || Double.isNaN(t.efficiency()) ? efficiency(t) : t.car ? "Efficiency (cluster)" : "Efficiency (app)"; }
+    /** "22:41 arrival", or how long it still takes. "" if the guidance does not say */
+    static String arrival(Turn t) {
+        if (t.arrive >= 0) { String at = t.arrive / 60 + (t.arrive % 60 < 10 ? ":0" : ":") + t.arrive % 60; return say(at + " 도착", "ETA " + at); }
+        return t.left < 0 ? "" : say(time(t.left * 60) + " 남음", time(t.left * 60) + " left");
+    }
     // ---- dates ----
     private static final String WEEK = "일월화수목금토"; private static final String[] DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }, MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     private static Calendar at(long ms) { Calendar c = Calendar.getInstance(); c.setTimeInMillis(ms); return c; }
@@ -62,8 +67,12 @@ final class Words {
         if (!v.heard) return say("연결 중", "Connecting");
         if (!v.fix) return say("GPS 신호를 기다리는 중", "Waiting for GPS");
         if (v.guess) return say("GPS 없음, 위치를 계산해 기록 중", "No GPS, estimating position");
-        return !v.on ? "" : v.parked ? say("주차 중", "Parked") : say("기록 중", "Recording");
+        return v.on && v.parked ? say("주차 중", "Parked") : "";          // that it is recording is on the record button and on the menu
     }
+    /** The camera ahead. What the stock map means by the other kinds is not known, so they are just a camera */
+    static String camera(int kind) { return kind == Cluster.SECTION || kind == Cluster.INSIDE ? say("구간단속", "Avg. speed check") : kind == Live.SPEED ? say("과속 단속", "Speed camera") : kind == Live.BOTH ? say("신호·과속", "Red light and speed") : kind == Live.LIGHT ? say("신호 단속", "Red light camera") : say("단속", "Camera"); }
+    /** How far the camera is, or what is left of the section */
+    static String away(Live v) { return v.camera == Cluster.INSIDE && !v.away.isEmpty() ? v.away + say(" 남음", " left") : v.away; }
     static String[] uses() { return Lang.ko() ? new String[] { "구동계", "공조", "전장", "배터리 케어" } : new String[] { "Drive", "Climate", "Devices", "Battery" }; }
     static String view(int mode) { return mode == Ground.NORTH ? say("북쪽 위", "North up") : mode == Ground.AHEAD ? say("진행 방향", "Heading up") : "3D"; }
 }

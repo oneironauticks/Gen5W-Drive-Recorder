@@ -12,11 +12,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Measures how much CPU and memory this app uses, from /proc. Covers every process of the app.
+ * Measures how much CPU and memory this app uses, from /proc. Covers every process of the app. guide = following the messages to the cluster (ClusterLog), with the logcat it started
  * Percentages count one core as 100%, and whole is the busy share of all cores of the car. All are averages since the last call.
  */
 final class Load {
-    private static final class Used { final String name; final long ticks; Used(String n, long t) { name = n; ticks = t; } }
+    private static final class Used { final String name, parent; final long ticks; Used(String n, String p, long t) { name = n; parent = p; ticks = t; } }
 
     private final File proc;
     private final String app;
@@ -40,19 +40,22 @@ final class Load {
         double core = passed / (double) Math.max(1, cores) / 100;       // 1% of one core
         Map<String, Long> now = new HashMap<>();
         List<Used> threads = new ArrayList<>();
-        StringBuilder out = new StringBuilder();
+        StringBuilder out = new StringBuilder(); String me = text(new File(proc, "self/stat")).split(" ")[0]; long guide = 0;
         for (File d : dirs) {
             if (!Character.isDigit(d.getName().charAt(0))) continue;
             String name = text(new File(d, "cmdline")).split("\0")[0].trim();
-            if (!name.equals(app) && !name.startsWith(app + ":")) continue;
+            boolean log = name.equals("logcat");
+            if (!log && !name.equals(app) && !name.startsWith(app + ":")) continue;
             Used u = used(d, d.getName(), now);
-            if (u == null) continue;
+            if (u != null && log && u.parent.equals(me)) guide += u.ticks;
+            if (u == null || log) continue;
             out.append(name.equals(app) ? "app" : name.substring(app.length() + 1)).append(' ').append(Math.round(u.ticks / core)).append("% ").append(memory(d)).append(" MB, ");
             File[] tasks = new File(d, "task").listFiles();
-            if (tasks != null) for (File t : tasks) { Used v = used(t, d.getName() + "/" + t.getName(), now); if (v != null && v.ticks > 0) threads.add(v); }
+            if (tasks != null) for (File t : tasks) { Used v = used(t, d.getName() + "/" + t.getName(), now); if (v != null && v.ticks > 0) threads.add(v); if (v != null && v.name.equals("guide")) guide += v.ticks; }
         }
         last = now; lastAll = all; lastIdle = idle;
         if (first || passed <= 0 || out.length() == 0) return null;
+        if (guide > 0) out.append("guide ").append(Math.round(guide / core * 10) / 10.0).append("%, ");
         out.append("whole ").append(Math.round(100.0 * (passed - rested) / passed)).append("%, most:");
         Collections.sort(threads, new Comparator<Used>() { @Override public int compare(Used a, Used b) { return Long.compare(b.ticks, a.ticks); } });
         for (Used t : threads.subList(0, Math.min(4, threads.size()))) out.append(' ').append(t.name).append(' ').append(Math.round(t.ticks / core)).append('%');
@@ -68,7 +71,7 @@ final class Load {
         long ticks = Long.parseLong(a[11]) + Long.parseLong(a[12]);
         now.put(key, ticks);
         Long before = last.get(key);
-        return new Used(s.substring(open + 1, close).replace(' ', '_'), ticks - (before == null ? 0 : before));
+        return new Used(s.substring(open + 1, close).replace(' ', '_'), a[1], ticks - (before == null ? 0 : before));
     }
     /** size in RAM (MB). Includes what is shared with other apps */
     private static long memory(File dir) {

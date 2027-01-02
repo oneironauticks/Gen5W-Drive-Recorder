@@ -10,8 +10,9 @@ package com.oneironauticks.driverecorder;
  * motors (net of regen) = no. 71 + 72 Wh, signed 16 bit   regen = no. 89 + 90 Wh
  * climate = no. 66 Wh   electronics = no. 73 x 10 Wh   battery care = no. 68 x 100 + no. 52 Wh
  *
- * The energy used is the sum of the items (motors + climate + electronics + battery care), in steps of 1 to 10 Wh, and what is lost on the way to the motors (Loss). It has to give the efficiency of the instrument cluster.
- * The counters of the motors leave the loss out, but the cluster counts it: on two drives of 18 km the cluster came to 3.26 and 3.08 kWh and the items to 2.94 and 2.76 (car log). The energy left fell by more, 3.56 and 3.48.
+ * It has to give the efficiency of the instrument cluster, which seems to count everything that leaves the battery. Where the battery could be heard (BatteryMeter), that is what counts (hear). Everywhere else it is worked out from the counters:
+ * the sum of the items (motors + climate + electronics + battery care), in steps of 1 to 10 Wh, and what they leave out. On two drives of 18 km the cluster came to 3.26 and 3.08 kWh and the items to 2.94 and 2.76 (car log). The energy left fell by more, 3.56 and 3.48.
+ * One part of that is lost on the way to the motors and grows with what they drive with (Loss). Another goes with the time the car is out of P (ON), and the electronics take less from the battery than their counter says (ELECTRONICS): without these two, a slow drive or one with much standing comes out wrong.
  * If the motors cannot be read, the change in "energy left" is used, without that the total output, and then the battery %.
  *
  * The cluster does not send its efficiency while driving. No. 22 is the final one of the ignition before this one (Vehicle.last): a finished drive takes it over (Store.confirm).
@@ -24,6 +25,7 @@ public final class EnergyMeter {
     public static final int[] POWER = { 69, 70, 79, 36, 51, 67 };
     private static final int UNKNOWN = 65535;
     private static final double STEP = 100;                    // Wh. The energy left changes by up to this much at once
+    private static final double ON = 4.5 / 60, ELECTRONICS = 0.86;                 // Wh per second out of P, and part of the counter. With these and Loss, the final numbers of the cluster come out on the two drives above and on one of 1 km with much standing
 
     /**
      * Right after the head unit starts, every number is 0. If those zeros were taken as counters, the whole difference to the real values that follow would be added to this drive.
@@ -41,11 +43,11 @@ public final class EnergyMeter {
     }
 
     /**
-     * What is lost between the battery and the motors, as a part of the energy they drive with. The car does not send it on the way. It begins with what those two drives give, and follows the final numbers of the cluster from then on (Store.confirm).
+     * What is lost between the battery and the motors, as a part of the energy they drive with. The car does not send it on the way. It begins with what those drives give, and follows the final numbers of the cluster from then on (Store.confirm).
      */
     public static final class Loss {
         private static final double MEMORY = 15000;            // Wh. A drive with this much counts as much as everything before it
-        public double part = 0.07;
+        public double part = 0.05;
         /** One more drive: driven = what the motors drove with, gap = how much more the cluster counted than the items (Wh) */
         public void learn(double driven, double gap) {
             if (!(driven > 0) || Double.isNaN(gap)) return;
@@ -54,6 +56,8 @@ public final class EnergyMeter {
         }
     }
     public Loss loss = new Loss();
+    /** Seconds out of P in this drive (Gear). To be set before each count */
+    public double driving;
 
     /** Counters (Wh). NaN if not read. Store saves and restores them as they are. */
     public double used = Double.NaN, total = Double.NaN, motor = Double.NaN, regen = Double.NaN, climate = Double.NaN, elec = Double.NaN, battery = Double.NaN;
@@ -74,10 +78,15 @@ public final class EnergyMeter {
     /**
      * Count from right after ignition: this car's counters go to 0 at ignition, so even the first value was used in this drive. Call before the first feed.
      * last = ups() of the drive before (0 if there is none). If the counters are not below it at the first reading, only the head unit restarted, and what they hold belongs to that drive.
+     * sec = how long the ignition can have been on at the first reading, at most. The counters start with the high voltage, and that can come on earlier, to heat the car up or to charge it. Then the climate, the electronics and the battery care hold more than they can have used in this time.
+     * The cluster leaves that out, so for these the drive begins at the first reading.
      */
-    public void sinceStart(int last) { zero = true; floor = last; }
+    public void sinceStart(int last, double sec) { zero = true; floor = last; most = 10 + HEAT * sec; }
     private static final double EARLY = 2000;                  // Wh. If a counter is larger than this right after ignition, it did not start from 0
-    private boolean zero; private int floor;
+    private static final double HEAT = 8 / 3.6;                // Wh per second. A standing car does not use more, even when it heats at its strongest. The 10 Wh above are one step of the electronics
+    private boolean zero, warmed; private int floor; private double most;
+    /** What was used before the ignition came on and is not counted (Wh) */
+    public double warm;
     private static final double JUMP = 1000;                   // Wh. A gain this large at once is charging and not regen: the car was charged, and the first reading came after it had already left P
     private double[] before;
 
@@ -89,7 +98,7 @@ public final class EnergyMeter {
         if (before == null) { before = new double[c.length]; java.util.Arrays.fill(before, Double.NaN); }
         if (!again) { again = true; still = parked; stoodAt = stood; }
         int up = ups(raw); if (up >= 0) { ups = up; if (floor > 0 && up >= floor) zero = false; floor = 0; }
-        double was = parts();
+        double was = parts(); warmed = zero(c[ONLY_UP + 2]) + zero(c[ONLY_UP + 3]) + zero(c[ONLY_UP + 4]) + zero(c[ONLY_UP + 5]) > most;
         int less = 0; for (int i = ONLY_UP; i < c.length; i++) if (c[i] < before[i]) less += i < ONLY_UP + 2 ? 2 : 1;          // regen alone is enough. The electronics alone also come back to 0 when their one byte is full
         if (less > 0 && !low) low = true;             // a value that never falls has fallen: the ignition was turned off and on so it started over, or one bad value came in. If it happens again next time, it did start over
         else {
@@ -108,20 +117,49 @@ public final class EnergyMeter {
         }
 
         if (!parked || !still) { stoodAt = stood; gained = 0; }
-        still = parked;
+        still = parked; read = !low && !(Double.isNaN(c[1]) && Double.isNaN(c[2]));
         count();
     }
     /** Works out used from the counters. Only after a feed */
     public void count() {
         double p = idling ? 0 : stood;
-        if (!Double.isNaN(motor)) { used = parts() + lost() - fed - p; by = "items"; }
+        if (!Double.isNaN(motor)) { used = parts() + lost() + more() - fed - p; by = "items"; }
         else if (!Double.isNaN(remain0)) { used = remain0 - remain - p; by = "remain"; }
         else if (!Double.isNaN(total)) { used = total - p; by = "total"; }
         else if (!Double.isNaN(soc0) && !Double.isNaN(cap)) { used = (soc0 - soc) / 100 * cap - p; by = "soc"; }
     }
 
-    /** Sum of the items */
-    double parts() { return zero(motor) + zero(climate) + zero(elec) + zero(battery); }
+    private double heard, same, heardP, sameP;                 // what left the battery while it was heard, in the sign the car gives it, and what the counters say for the same time (Wh). P = standing in P
+    private double id, wh, counted; private boolean stand;     // the last one told: which count, its sum, and the counters and P at that time
+    private boolean read;                                      // the last feed had counters
+    private static final double APART = 100;                   // Wh
+    /**
+     * What BatteryMeter told last, right after a feed. From the one before to this one, what left the battery takes the place of what the counters grew by. null = nothing new: until there is, the counters go on alone.
+     * While the car charges in P, the energy goes the other way. Then the counters count. What was heard leaving before that did not come from the charger, so it is settled (stoodAt).
+     * Without counters (after a restart they come some seconds later) it waits: the next time covers both. Counters that come late even out as well, because both are sums.
+     * Only if the two are far apart when P goes in, the car began to charge while nothing was read, and the counters count.
+     */
+    public void hear(double[] b) {
+        if (b == null || !read) return;
+        double all = parts() + lost(), out = b[BatteryMeter.WH] - wh, own = all - counted;
+        if (id != 0 && b[BatteryMeter.ID] == id) {
+            if (stand) { if (out * sign() > 0) { heardP += out; sameP += own; stoodAt = stood; } }
+            else if (!still || Math.abs(Math.abs(out) - Math.abs(own)) < APART) { heard += out; same += own; }
+        }
+        id = b[BatteryMeter.ID]; wh = b[BatteryMeter.WH]; counted = all; stand = still;
+    }
+    /** Which sign of the current means "out of the battery": the one that comes closer to the counters */
+    private int sign() { return (heard + heardP) * (same + sameP) < 0 ? -1 : 1; }
+    /** How much more left the battery than the counters say, while it was heard. 0 if the two are too far apart: then something else was heard */
+    private double more() {
+        double d = sign() * (heard + (idling ? heardP : 0)) - same - (idling ? sameP : 0);
+        return Math.abs(d) < 30 + 0.15 * (parts() + zero(regen)) ? d : 0;
+    }
+
+    /** Sum of the items, and what the car took just by being out of P */
+    double parts() { return zero(motor) + zero(climate) + ELECTRONICS * zero(elec) + zero(battery) + ON * driving; }
+    /** The same items as 1.0.5 counted them, with a share for the loss alone. Only for its records (Store.mend) */
+    double plain(double share) { return zero(motor) + zero(climate) + zero(elec) + zero(battery) + share * driven(); }
     /** What the motors drove with, before regen is taken off (Wh). So it only grows, downhill too */
     double driven() { return Math.max(0, zero(motor) + zero(regen)); }
     private double lost() { return loss.part * driven(); }
@@ -134,6 +172,7 @@ public final class EnergyMeter {
         double b = before[i];
         if (Double.isNaN(v)) return v;
         before[i] = v;
+        if (Double.isNaN(b) && zero && warmed && i > ONLY_UP + 1) { warm += v; return 0; }
         if (Double.isNaN(b)) return zero && Math.abs(v) <= EARLY ? v : 0;
         if (all || again && Math.abs(v) < Math.abs(b) * (i < ONLY_UP ? 0.5 : 1)) return v;
         if (i == 0 && v == 0) { before[i] = b; return 0; }          // the total output goes to 0 with the ignition, while the others keep their values: nothing came back
@@ -149,13 +188,13 @@ public final class EnergyMeter {
      */
     public String save() {
         StringBuilder s = new StringBuilder(); for (double v : new double[] { total, motor, regen, climate, elec, battery, remain0, remain, soc0, soc, stood, fed }) s.append(v).append(',');
-        for (int i = 0; i < 9; i++) s.append(i == 0 ? "" : ",").append(before == null ? Double.NaN : before[i]);
-        return s.toString();
+        for (int i = 0; i < 9; i++) s.append(before == null ? Double.NaN : before[i]).append(',');
+        return s.append(heard).append(',').append(same).append(',').append(heardP).append(',').append(sameP).toString();
     }
     public void load(String line) {
-        String[] a = line.split(","); double[] v = new double[21]; for (int i = 0; i < v.length; i++) v[i] = Double.parseDouble(a[i]);
+        String[] a = line.split(","); double[] v = new double[25]; for (int i = 0; i < (a.length < 25 ? 21 : 25); i++) v[i] = Double.parseDouble(a[i]);        // up to 1.0.5 there were 21
         total = v[0]; motor = v[1]; regen = v[2]; climate = v[3]; elec = v[4]; battery = v[5]; remain0 = v[6]; remain = v[7]; soc0 = v[8]; soc = v[9]; stood = v[10]; fed = v[11];
-        before = java.util.Arrays.copyOfRange(v, 12, 21); again = false;
+        before = java.util.Arrays.copyOfRange(v, 12, 21); again = false; heard = v[21]; same = v[22]; heardP = v[23]; sameP = v[24];
     }
     /** Sum of the car's counters that never fall while the ignition is on, Wh. If it is much smaller than before, the ignition was off in between: a restart of the head unit alone does not touch them. -1 if not read */
     public static int ups(int[] raw) {
@@ -165,7 +204,7 @@ public final class EnergyMeter {
     }
 
     /** Totals by use (Wh). Compared with the stock energy tab */
-    public String report() { return "motor " + Math.round(motor) + " regen " + Math.round(regen) + " climate " + Math.round(climate) + " electronics " + Math.round(elec) + " battery care " + Math.round(battery) + " Wh, lost on the way " + Math.round(lost()) + " Wh (" + percent(loss.part) + ")"; }
+    public String report() { return "motor " + Math.round(motor) + " regen " + Math.round(regen) + " climate " + Math.round(climate) + " electronics " + Math.round(elec) + " battery care " + Math.round(battery) + " Wh, lost on the way " + Math.round(lost()) + " Wh (" + percent(loss.part) + ") and by time " + Math.round(ON * driving) + " Wh, battery heard " + Math.round(heard) + " Wh for " + Math.round(same) + ", in P " + Math.round(heardP) + " for " + Math.round(sameP) + ", so " + Math.round(more()) + " more" + (warm > 0 ? ", before the ignition " + Math.round(warm) + " Wh" : ""); }
     static String percent(double part) { return Math.round(part * 1000) / 10.0 + "%"; }
 
     /** Power in use now, kW: drivetrain (negative when regen is larger), climate, electronics, battery care. raw = values read in the order of POWER. The drivetrain is NaN if the motors cannot be read. Same math as the power usage on the stock split screen. */

@@ -2,12 +2,13 @@
 
 English | [한국어](홈)
 
-The [README](../#readme) explains what the app does and how to install it. This wiki covers recording, maps and building in more detail.
+The [README](../#readme) explains what the app does and how to install it. This wiki covers recording, guidance, maps and building in more detail.
 
-## Recording
+## Driving
 | Page | What is in it |
 |---|---|
-| [Recording and efficiency](Recording-and-efficiency) | When a recording starts and ends, how efficiency is counted, units, tunnels, and how to share a drive |
+| [Recording and efficiency](Recording-and-efficiency) | When a recording starts and ends, how efficiency is counted, units, how your route follows the roads, tunnels, and how to share a drive |
+| [Guidance](Guidance) | What the guidance box on the map shows, the speed limit and cameras on Korean firmware, where they come from, and what to do if something doesn't appear |
 
 ## Maps
 | Page | What is in it |
