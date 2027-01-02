@@ -57,13 +57,13 @@ final class Shelf extends Hud {
     }
     static String metered(String mb) { return Words.say("휴대폰 핫스팟이라면 데이터를 약 " + mb + " 씁니다", "Uses about " + mb + " of data on a phone hotspot"); }
     static String update(int mb) { return Words.say("업데이트 (" + mb + "MB)", "Update (" + mb + "MB)"); }
-    static String usbFailed() { return Words.say("USB에서 복사하지 못했습니다. USB를 확인하고 다시 시도하세요", "Could not copy from USB. Check the drive and try again"); }
+    static String usbFailed() { return Words.say("USB에서 가져오지 못했습니다. USB를 확인하고 다시 시도하세요", "Could not copy from USB. Check the drive and try again"); }
     static String waiting() { return Words.say("와이파이가 연결되면 이어서 받습니다", "Continues when Wi-Fi is back"); }
     static String verifying() { return Words.say("받은 지도를 검사하는 중", "Checking the downloaded map"); }
-    static String copying() { return Words.say("USB에서 지도를 복사하는 중", "Copying the map from USB"); }
+    static String copying() { return Words.say("USB에서 지도를 가져오는 중", "Copying the map from USB"); }
     static String resume() { return Words.say("이어서 받기", "Resume download"); }
     static String spill(String other) { return Words.say(other + "에 넣기", "Use " + other); }
-    static String usb() { return Words.say("USB에서 복사", "Copy from USB"); }
+    static String usb() { return Words.say("USB에서 가져오기", "Copy from USB"); }
 
     @Override int grab(float x, float y) { return y > top && all > h ? SCROLL : TAP; }
     /** what is scrolled below the title cannot be pressed */
@@ -100,7 +100,7 @@ final class Shelf extends Hud {
         String t = n == 0 ? Words.say("저장된 지도 없음", "No maps stored") : Words.say("저장된 지도 " + n + "개", n + (n == 1 ? " map stored" : " maps stored")), go = manage(); float wide = s.width(go, 22, Skin.MEDIUM) + 56;
         s.text(c, t, PAD, y + (fresh > 0 ? 38 : 51), 22, Skin.MEDIUM, s.title); if (fresh > 0) s.text(c, Words.say("새 버전 " + fresh + "개", fresh + (fresh == 1 ? " has a new version" : " have new versions")), PAD, y + 64, 18, Skin.MEDIUM, s.toneIn[3]);
         boolean full = m.problem.equals("space") && m.other.isEmpty(); Flow.button(c, this, s, "store", go, null, w - PAD - wide, y + 14, wide, full ? s.brand : s.face, full ? 0xffffffff : s.title, true);
-        Depot.gauges(c, s, m, y + 88, w);
+        Depot.gauges(c, s, m.plan(), y + 88, w);
     }
     static String manage() { return Words.say("지도 관리", "Manage maps"); }
 

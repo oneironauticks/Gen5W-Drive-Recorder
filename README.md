@@ -66,7 +66,7 @@ The app is marked as compatible only with the head units in this table. On any o
 2. Copy the files to the top level of the USB drive. **Don't unzip the zip file.**
 3. Plug the USB drive into the car and install with NEMESIS. In the app list, it is called "Gen5W Drive Recorder".
 
-You can also download maps in the app over Wi-Fi, for where you are or for any other region. To install the map of another place from USB, copy its map file next to the other files. The [Maps](../../wiki/Maps) page explains how to get map files and how much fits in the car.
+You can also add maps in the app, for where you are or for any other region. Download them over Wi-Fi, or copy them from a USB drive with map files on it. The [Maps](../../wiki/Maps) page explains how to get map files and how much fits in the car.
 
 Updating keeps your recordings and maps. **Uninstalling the app also deletes your recordings and the maps stored in it.**
 

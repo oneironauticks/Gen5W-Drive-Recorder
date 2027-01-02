@@ -117,6 +117,8 @@ class Test(unittest.TestCase):
             s.assertEqual({i.filename: i.external_attr >> 16 for i in z.infolist()}, {'NEMESIS.data': 0o100644, 'scripts/post.sh': 0o100755, 'app/drive.apk': 0o100644, 'icon.png': 0o100644, 'maps.txt': 0o100644}); s.assertTrue(z.read('icon.png').startswith(b'\x89PNG\r\n'))      # line breaks are not touched in a picture
             s.assertEqual(z.read('scripts/post.sh'), b'#!/system/bin/sh\nAPP=com.other.car\n'); s.assertEqual(z.read('app/drive.apk'), b'PK\r\n\x00'); s.assertEqual(z.read('maps.txt'), b'a\nb\n')
         s.assertEqual((drive.app_id(), drive.version()), ('com.other.car', '1.2.3'))
+        for v in ('1.2.3.1', '1.2', '1.2.3.1.1', '1.2.3-hotfix1', '1.2.3.'):                                         # a hotfix has a fourth number. NEMESIS takes only numbers and dots
+            (drive.PKG / 'NEMESIS.data').write_text(f'id=com.other.car\npackage-version={v}\n'); s.assertEqual(drive.version(), v) if v == '1.2.3.1' else s.assertRaises(drive.Stop, drive.version)
         for wrong in ('id=nodot', 'id=com.1car', 'id=', 'name=x'):
             (drive.PKG / 'NEMESIS.data').write_text(wrong + '\npackage-version=1.0.0\n'); s.assertRaises(drive.Stop, drive.app_id)
     def test_nemesis(s):

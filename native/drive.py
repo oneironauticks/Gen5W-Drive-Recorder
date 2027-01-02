@@ -205,6 +205,7 @@ def fetch(r):
 def get(*words):
     if not words: raise Stop('받을 지도나 지역을 적는다. 예: get switzerland new-york, get europe. 지역 목록은 --help')
     rs = pick(words); heavy(rs); room([r for r in rs if not whole(file(r))]); [fetch(r) for r in rs]
+    print('차에 넣기: 지도 파일을 USB 맨 위에 복사해 차에 꽂고, 앱의 "지도 관리"에서 "USB에서 가져오기"를 누른다')
 
 # ---- asking ----
 def answer(question):
@@ -249,7 +250,7 @@ def about(name, form):
     found = re.search(rf'^{name}=({form})\s*$', (PKG / 'NEMESIS.data').read_text(encoding='utf-8'), re.M)
     if not found: raise Stop(f'{PKG / "NEMESIS.data"}의 {name}이 없거나 모양이 틀리다')
     return found.group(1)
-def version(): return about('package-version', r'\d+\.\d+\.\d+')
+def version(): return about('package-version', r'\d+\.\d+\.\d+(?:\.\d+)?')
 def app_name(): return about('name', r'\S.*?')
 def app_id(): return about('id', r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+')      # Android and NEMESIS tell apps apart by this
 
