@@ -20,7 +20,7 @@ import java.util.Map;
 final class Skin {
     static final int PLAIN = 0, MEDIUM = 1, BOLD = 2;
     final boolean night;
-    final int face, raise, track, title, line1, line2, onBrand2, fill0, fill1, ink, brand, stop, warm, warmer, onWarm = 0xff2a1c06, rec, edge;
+    final int face, raise, track, title, line1, line2, onBrand2, fill0, fill1, ink, brand, light, rest, stop, warm, warmer, onWarm = 0xff2a1c06, rec, edge;
     /** light backgrounds and the drawings on them: light violet, sky blue, pink, apricot */
     final int[] tone, toneIn;
     /** drivetrain, climate, electronics, battery care */
@@ -41,7 +41,7 @@ final class Skin {
         this.night = night; files = a;
         face = night ? 0xff1a182c : 0xffffffff; raise = night ? 0xff29263f : 0xfff2f0fc; track = night ? 0x2eb4acf0 : 0x214b3caa; edge = night ? 0x1fa59beb : 0x2b41329b;
         title = night ? 0xfff5f3ff : 0xff17142b; line1 = night ? 0xffc8c3de : 0xff454160; line2 = night ? 0xffa19cbd : 0xff68647f;
-        onBrand2 = night ? 0xffd9d4fb : 0xfff0edff; fill0 = night ? 0xff5548c4 : 0xff6454e2; fill1 = night ? 0xff3d329f : 0xff5040cc; ink = night ? 0xffa99fff : 0xff5545d2; brand = night ? 0xff6a5ce0 : 0xff6353e3; stop = night ? 0xffd2464a : 0xffcf3f43;
+        onBrand2 = night ? 0xffd9d4fb : 0xfff0edff; fill0 = night ? 0xff5548c4 : 0xff6454e2; fill1 = night ? 0xff3d329f : 0xff5040cc; ink = night ? 0xffa99fff : 0xff5545d2; brand = night ? 0xff6a5ce0 : 0xff6353e3; light = night ? 0xffb3aaff : 0xffaaa0f6; rest = night ? 0xff8a85a6 : 0xff7f7b96; stop = night ? 0xffd2464a : 0xffcf3f43;
         warm = night ? 0xfff2c464 : 0xffffd77d; warmer = night ? 0xffe8923a : 0xfff59f39; rec = night ? 0xffff6b6b : 0xffdd3f45;
         tone = night ? new int[] { 0xff332d5e, 0xff203a56, 0xff4a2a46, 0xff4b3425 } : new int[] { 0xffe5e0fe, 0xffd5edfd, 0xfffcdcee, 0xffffe6cd };
         toneIn = night ? new int[] { 0xffada3ff, 0xff7cc8fa, 0xfff79fd0, 0xfff8b070 } : new int[] { 0xff5545d2, 0xff0f669f, 0xffa82872, 0xffae560a };
@@ -73,6 +73,17 @@ final class Skin {
     /** Something floating on the map: background and border. A border instead of a shadow (a shadow costs time with every draw) */
     void sheet(Canvas c, float x, float y, float w, float h, float round) { box(c, x, y, w, h, round, face); ring(c, x, y, w, h, round); }
     void ring(Canvas c, float x, float y, float w, float h, float round) { p.setColor(edge); p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); r.set(x + .75f, y + .75f, x + w - .75f, y + h - .75f); c.drawRoundRect(r, round, round, p); p.setStyle(Paint.Style.FILL); }
+    /** A box whose left and right ends are rounded differently */
+    void piece(Canvas c, float x, float y, float w, float h, float left, float right, int color) {
+        if (w <= 0) return; Path q = new Path(); r.set(x, y, x + w, y + h); q.addRoundRect(r, new float[] { left, left, right, right, right, right, left, left }, Path.Direction.CW);
+        p.setColor(color); p.setShader(null); p.setStyle(Paint.Style.FILL); c.drawPath(q, p);
+    }
+    /** Slanted stripes: room that is kept free */
+    void stripes(Canvas c, float x, float y, float w, float h, int color) {
+        if (w <= 0) return; p.setColor(color); p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setStrokeCap(Paint.Cap.ROUND); c.save(); c.clipRect(x, y, x + w, y + h);
+        for (float at = x - h; at < x + w; at += 7) c.drawLine(at, y + h, at + h, y, p);
+        c.restore(); p.setStyle(Paint.Style.FILL);
+    }
     void dot(Canvas c, float x, float y, float radius, int color) { p.setColor(color); p.setShader(null); p.setStyle(Paint.Style.FILL); c.drawCircle(x, y, radius, p); }
 
     // ---- icons: line drawings on a grid of 24 ----

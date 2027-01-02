@@ -129,6 +129,17 @@ final class Region {
             return h != null && h[1] != f.length();
         } catch (EOFException x) { return true; } catch (IOException x) { return false; }
     }
+    /** Which map this file is, by the area written in its header: a copy called "south-korea (1).map" is found too. null if the list has no map of that area. */
+    static Region of(Context c, File f) {
+        try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
+            in.readFully(new byte[44]);
+            int s = in.readInt(), w = in.readInt(), n = in.readInt(), e = in.readInt();
+            for (Region r : all(c)) if (close(r.s, s) && close(r.w, w) && close(r.n, n) && close(r.e, e)) return r;
+        } catch (IOException x) { return null; }
+        return null;
+    }
+    /** Within 0.2 degrees. The two most similar areas on the list differ by 0.45. */
+    private static boolean close(int a, int b) { return Math.abs((long) a - b) < 200000; }
     static long[] header(File f) {
         if (f.length() < 60) return null;
         try (InputStream in = new FileInputStream(f)) { long[] h = header(in); return h != null && h[1] == f.length() ? h : null; }

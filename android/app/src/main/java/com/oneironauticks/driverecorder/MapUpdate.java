@@ -32,15 +32,18 @@ import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.zip.CRC32;
 
 /**
  * Downloads the map of the country we are in, or maps a person chose from the list of all maps (queue), one after another and only over Wi-Fi. A person has to press the button.
  * Each time Wi-Fi connects, it checks whether the server has a new version of any map here (60 bytes per map). Installed versions are kept in MapLog.
+ * Maps on a USB drive are copied without Wi-Fi, as many as the person ticked (bring).
  * Only one thing starts by itself: when there is no map of this place yet, the country is clear, and the Wi-Fi costs no data (first). A map a person deleted does not come back that way.
  *
  * GeckoWebExecutor does the network part. It shares only the name with Gecko: it turns on the encryption the server asks for (TLS 1.2 GCM) and downloads with the car's own networking.
@@ -79,6 +82,12 @@ public final class MapUpdate {
     private String other = "";                    // with problem "space": the storage that was not chosen, if the map fits there
     private boolean copied;                       // the last map came from a USB drive, not from the server
     private boolean going;                        // the queue goes on by itself. Off after a stop, after a failure, and while the Wi-Fi may cost data after it had dropped
+    private volatile Map<String, MapFiles.Found> stick = Collections.emptyMap();      // the maps on the USB drive when it was last looked at, by id
+    private String drives = "";                   // what the log said last about it
+    private final List<String> copies = new CopyOnWriteArrayList<>();                 // the maps to copy from it, in order, the one being copied included. Not remembered: the drive may be gone by then
+    private volatile int brought;                 // how many of them have been copied
+    private String slip = "";                     // why copying stopped: usb space
+    private boolean broke;                        // a download was stopped to copy first, and goes on afterwards
     private Region dropped;                       // taken off the queue while it was being downloaded: what is here of it is deleted when the worker has stopped
 
     private MapUpdate(Application app) {
@@ -92,23 +101,30 @@ public final class MapUpdate {
         t.start();
         h = new Handler(t.getLooper());
         app.registerReceiver(new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { h.post(network); } }, new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
+        IntentFilter drive = new IntentFilter(Intent.ACTION_MEDIA_MOUNTED);
+        for (String a : new String[] { Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_REMOVED, Intent.ACTION_MEDIA_BAD_REMOVAL }) drive.addAction(a);
+        drive.addDataScheme("file");
+        app.registerReceiver(new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { h.post(new Runnable() { @Override public void run() { plugged(); tell(); } }); } }, drive);
         h.post(new Runnable() { @Override public void run() { files.tidy(); noteOwned(); going = queue().contains(prefs.getString("wanted", "")); pick(); } });
     }
 
     public void setListener(Listener l) { listener = l; h.removeCallbacks(look); if (l != null) h.post(look); }
     /** The position may come late or the car may cross a border, so look at the country again every 30 seconds while the screen is on. */
-    private final Runnable look = new Runnable() { @Override public void run() { pick(); network.run(); if (listener != null) h.postDelayed(this, Recorder.get(app).where() == null ? 5000 : 30000); } };
+    private final Runnable look = new Runnable() { @Override public void run() { plugged(); pick(); network.run(); if (listener != null) h.postDelayed(this, Recorder.get(app).where() == null ? 5000 : 30000); } };
 
     // ---- called from the screen ----
     public void ask(final String what, final String arg) {
         h.post(new Runnable() { @Override public void run() {
             if (region == null && (what.equals("mapStart") || what.equals("mapPause") || what.equals("mapUsb"))) return;
             switch (what) {
-                case "mapLook": if (problem.equals("full")) problem = ""; tell(); break;       // the free space may have changed
+                case "mapLook":                   // the free space or the USB drive may have changed. What is known about the last copying has been seen
+                    plugged(); if (copies.isEmpty()) { brought = 0; slip = ""; }
+                    if (problem.equals("full")) problem = "";
+                    tell(); break;
                 case "mapDelete": delete(arg.split(",")); break;
                 case "mapCheck": check(false); break;
                 case "mapStart": if (queue().contains(region.id)) going = true; want(true); start(); break;
-                case "mapPause": going = false; want(false); stop = true; if (worker == null) set("paused"); break;
+                case "mapPause": copies.clear(); going = false; want(false); stop = true; if (worker == null) set("paused"); break;
                 case "mapGets": {                 // maps chosen from the list. They wait if something is being done now
                     String half = prefs.getString("wanted", "");
                     if (!half.isEmpty()) line(half, true);          // a download that was cut off comes first
@@ -117,7 +133,8 @@ public final class MapUpdate {
                 }
                 case "mapQueue": going = true; next(); tell(); break;                 // go on after a stop
                 case "mapDrop": drop(arg); break;
-                case "mapUsb": copy(); break;
+                case "mapUsb": bring(region.id); break;
+                case "mapCopies": bring(arg); break;                                  // maps chosen from those on the USB drive
                 case "mapInto":                   // the storage for new maps, "" for the one with more room
                     files.into = arg; prefs.edit().putString("into", arg).commit();
                     if (worker == null && problem.equals("space")) problem = "";
@@ -125,7 +142,7 @@ public final class MapUpdate {
                 case "mapOther":                  // the chosen storage is full: put this one map into the other
                     if (worker != null || region == null || !problem.equals("space") || other.isEmpty()) break;
                     files.once = other;
-                    if (copied) copy(); else { want(true); start(); }
+                    if (copied) bring(region.id); else { want(true); start(); }
                     if (worker == null) files.once = "";
                     break;
                 case "mapMove": { Region r = Region.byId(app, arg); if (r != null) move(r); break; }
@@ -153,7 +170,8 @@ public final class MapUpdate {
         double[] at = Recorder.get(app).kept();
         if (at != null) return Region.at(app, at[0], at[1]);
         List<Region> l = new ArrayList<>();
-        Set<String> own = files.owned(), have = own.isEmpty() ? files.onUsb() : own;
+        Set<String> own = files.owned(), have = new HashSet<>(own);
+        if (own.isEmpty()) for (MapFiles.Found f : stick.values()) if (f.map != null && f.head != null) have.add(f.map.id);
         if (own.size() < 2) for (Region r : Region.all(app)) if (have.contains(r.id)) l.add(r);
         return l;
     }
@@ -183,10 +201,16 @@ public final class MapUpdate {
         for (String s : l) b.append(s).append(',');
         prefs.edit().putString("queue", b.toString()).commit();
     }
-    /** On to the first map of the queue. */
+    /** On to the first map to copy from the USB drive, or else the first of the queue. */
     private void next() {
+        if (worker != null) return;
+        if (!copies.isEmpty()) {
+            MapFiles.Found f = stick.get(copies.get(0));
+            if (f != null && f.head != null) { aim(f.map); copy(f); return; }
+            copies.clear(); slip = "usb";                            // pulled out between two maps
+        }
         List<String> l = queue();
-        if (worker != null || !going || l.isEmpty()) return;
+        if (!going || l.isEmpty()) return;
         aim(Region.byId(app, l.get(0))); want(true); start();
     }
     /** Takes a map off the queue and deletes what is here of its download. A map that is already here stays. */
@@ -278,7 +302,7 @@ public final class MapUpdate {
             boolean on = wifi();
             if (on && !online) due = true;
             online = on;
-            if (!on && worker != null) stop = true;                                                     // cut off during the download
+            if (!on && state.equals("downloading")) stop = true;                                        // cut off. Copying from USB goes on
             else if (on && worker == null && state.equals("waiting") && wanted() && !metered() && Engine.runtime() != null) start();
             else if (on && worker == null && state.equals("waiting") && metered()) { problem = ""; going = false; set("paused"); }     // it does not resume by itself, so show the resume button
             else if (on && first()) { want(true); start(); }
@@ -417,12 +441,12 @@ public final class MapUpdate {
     /** There is no room for a map of this size. */
     private String full(long size, long lack) { this.lack = lack; other = files.other(size); problem = "space"; return "failed"; }
 
-    /** Copies a whole file and tells the screen how far it is. Returns the checksum of what was read. */
+    /** Copies a whole file and tells the screen how far it is. Returns the checksum of what was read. Copying from USB can be stopped. */
     private long write(File from, File to) throws IOException {
         long told = 0; CRC32 sum = new CRC32();
         try (InputStream in = new java.io.FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
             byte[] b = new byte[1 << 18];
-            for (int n; (n = in.read(b)) > 0; ) { out.write(b, 0, n); sum.update(b, 0, n); done += n; long now = System.currentTimeMillis(); if (now - told > 1000) { told = now; tell(); } }
+            for (int n; (n = in.read(b)) > 0; ) { if (stop && state.equals("copying")) throw new IOException("stopped"); out.write(b, 0, n); sum.update(b, 0, n); done += n; long now = System.currentTimeMillis(); if (now - told > 1000) { told = now; tell(); } }
             out.getFD().sync();
         }
         return sum.getValue();
@@ -454,30 +478,49 @@ public final class MapUpdate {
         } });
     }
 
-    /** Copies the map from the USB drive. Works without Wi-Fi. */
-    private void copy() {
-        final Region r = region;
-        final File from = files.usb(r);
-        if (worker != null || from == null) return;
-        problem = ""; copied = true; done = 0; total = from.length();
+    // ---- copying from a USB drive ----
+    /** Looks at what is on the drive. Android says when one comes or goes, and the screen looks by itself now and then. */
+    private void plugged() {
+        stick = files.stick();
+        if (stick.isEmpty()) brought = 0;
+        StringBuilder b = new StringBuilder(MapFiles.drives()).append(", maps:");
+        for (MapFiles.Found f : stick.values()) b.append(' ').append(f.map == null ? "?" : f.map.id).append(f.head == null ? " (cut off)" : "");
+        String now = b.toString();
+        if (!now.equals(drives)) { drives = now; Log.i(TAG, "usb" + now); }
+    }
+    /** Copies these maps, one after another. A download waits for them, because the drive may be pulled out soon. */
+    private void bring(String ids) {
+        brought = 0; slip = "";
+        for (String id : ids.split(",")) { MapFiles.Found f = stick.get(id); if (f != null && f.map != null && f.head != null && !copies.contains(id)) copies.add(id); }
+        if (!copies.isEmpty() && state.equals("downloading")) broke = stop = true; else next();
+        tell();
+    }
+    /** Back to the download that was stopped for the copies. */
+    private void back() { broke = false; if (wanted()) start(); }
+    private void copy(MapFiles.Found f) {
+        final Region r = f.map; final File from = f.file; final long size = f.size;
+        copied = true; done = 0; total = size;
         set("copying");
         run(new Work() { @Override public String go() throws Exception {
-            File to = files.copyTo(r, from.length(), null);
-            if (to == null) return full(from.length(), files.lack(from.length()));
+            File to = files.copyTo(r, size, null);
+            if (to == null) return full(size, files.lack(size));
+            long[] head;
             try {
                 write(from, to);
-                if (Region.header(to) == null) throw new IOException("damaged");
+                head = Region.header(to);
+                if (head == null) throw new IOException("damaged");
+                tiles.replace(r, to);
             } catch (IOException e) {
                 to.delete();
-                long lack = files.lack(to.getParentFile(), from.length());
-                if (lack > 0) return full(from.length(), lack);
+                if (stop) { done = 0; total = 0; return "idle"; }
+                long lack = files.lack(to.getParentFile(), size);
+                if (lack > 0) return full(size, lack);
                 problem = "usb"; throw e;
             }
-            long[] head = Region.header(to);
-            tiles.replace(r, to);
             prefs.edit().remove("gone." + r.id).commit();
             note(r, head, System.currentTimeMillis(), "usb");
-            want(false); line(r.id, false);
+            if (wanted()) want(false);
+            line(r.id, false); copies.remove(r.id); brought++;
             if (!fresh(r, head)) files.part(r).delete();             // the rest of a download is not needed any more
             done = 0; total = 0;
             return "idle";
@@ -493,19 +536,20 @@ public final class MapUpdate {
             try { next = w.go(); }
             catch (Exception e) {
                 Log.w(TAG, "failed: " + e);
-                next = problem.isEmpty() && wanted() && (!wifi() || stop && state.equals("downloading")) ? "waiting" : "failed";      // stop: the Wi-Fi was away for a moment and may be back already
+                next = !state.equals("copying") && problem.isEmpty() && wanted() && (!wifi() || stop && state.equals("downloading")) ? "waiting" : "failed";      // stop: the Wi-Fi was away for a moment and may be back already
                 if (next.equals("failed") && problem.isEmpty()) problem = "network";
             }
             final String end = next;
             h.post(new Runnable() { @Override public void run() {
                 worker = null; files.once = "";
-                boolean off = dropped != null, moved = end.equals("moved");
+                boolean off = dropped != null, moved = end.equals("moved"), copy = state.equals("copying"), bad = end.equals("failed");
                 if (off) { files.part(dropped).delete(); dropped = null; }
-                if (end.equals("failed")) going = false;
+                if (bad && copy) { slip = problem; copies.clear(); } else if (bad) going = false;
                 if (moved || off) aim(region); else set(end);
-                if (moved || off || end.equals("idle")) pick();      // back to the map of this place, or to a download that was cut off
-                if (!end.equals("failed") && !end.equals("waiting")) next();
-                if (moved || end.equals("waiting")) network.run(); else tell();
+                if (moved || off || copy || end.equals("idle")) pick();      // back to the map of this place, or to a download that was cut off
+                if (broke && copies.isEmpty()) back();
+                if (copy || !copies.isEmpty() || !bad && !end.equals("waiting")) next();
+                if (moved || state.equals("waiting")) network.run(); else tell();
             } });
         } };
         worker.start();
@@ -542,14 +586,26 @@ public final class MapUpdate {
         return o.put("mb", size > 0 ? Math.round(size / 1e6) : r.mb);
     }
     private void set(String s) { state = s; Log.i(TAG, s + " " + problem + " " + done); tell(); }
-    /** The queue, then everything else that takes up space: every map with its version, what deleting it frees (bytes), where it is, the unfinished part, its place in the queue from 1 (next), and whether we are inside it (near). */
+    /** The maps to copy, the queue, then everything else that takes up space: every map with its version, what deleting it frees (bytes), where it is, where a new file of it was begun (to), the unfinished part, its place among those to copy and in the queue from 1 (copy, next), and whether we are inside it (near). */
     private JSONArray held(List<Region> near) throws JSONException {
         JSONArray l = new JSONArray(); List<String> next = queue();
-        Set<String> all = new LinkedHashSet<>(next); all.addAll(files.kept());
+        Set<String> all = new LinkedHashSet<>(copies); all.addAll(next); all.addAll(files.kept());
         for (String id : all) {
             Region r = Region.byId(app, id);
             JSONObject o = r != null ? version(new JSONObject(), r, Region.header(files.file(r))).put("part", files.part(r).length()) : new JSONObject().put("id", id).put("name", id);      // a map that is no longer on the list can still be deleted
-            l.put(o.put("bytes", files.bytes(id)).put("in", files.storage(id)).put("next", next.indexOf(id) + 1).put("near", near.contains(r)));
+            MapFiles.Found f = copies.contains(id) ? stick.get(id) : null;
+            if (f != null) o.put("mb", Math.round(f.size / 1e6));
+            l.put(o.put("bytes", files.bytes(id)).put("in", files.storage(id)).put("to", files.begun(id, r == region && (state.equals("copying") || state.equals("moving")))).put("copy", copies.indexOf(id) + 1).put("next", next.indexOf(id) + 1).put("near", near.contains(r)));
+        }
+        return l;
+    }
+    /** The maps on the USB drive. why = why one cannot be copied: "have" this version or a newer one is here, "cut" the file is not complete, "list" there is no such map on the list. "" = it can. */
+    private JSONArray stick() throws JSONException {
+        JSONArray l = new JSONArray();
+        for (MapFiles.Found f : stick.values()) {
+            long[] own = f.map == null ? null : Region.header(files.file(f.map));
+            l.put(new JSONObject().put("id", f.map == null ? "" : f.map.id).put("name", f.map == null ? f.file.getName() : f.map.name()).put("size", f.size).put("date", f.head == null ? 0 : f.head[0])
+                    .put("why", f.map == null ? "list" : f.head == null ? "cut" : own != null && own[0] >= f.head[0] ? "have" : ""));
         }
         return l;
     }
@@ -566,8 +622,9 @@ public final class MapUpdate {
             List<Region> here = here(), near = at == null ? new ArrayList<Region>() : here;
             JSONArray places = new JSONArray(), choices = new JSONArray();
             for (Region r : near) places.put(r.id);
+            JSONArray held = held(near), rooms = storages(); long done = this.done;          // read together: the screen adds what is still to come to what is there
             // near: the maps of the place we are at, also while another map is being worked on
-            JSONObject o = new JSONObject().put("near", places).put("held", held(near)).put("storages", storages()).put("into", files.into).put("going", going).put("wifi", wifi()).put("metered", metered()).put("choices", choices);
+            JSONObject o = new JSONObject().put("near", places).put("held", held).put("storages", rooms).put("stick", stick()).put("brought", brought).put("slip", slip).put("into", files.into).put("going", going).put("wifi", wifi()).put("metered", metered()).put("choices", choices);
             if (at != null) o.put("spot", new JSONArray().put(at[0]).put(at[1]));
             if (region == null) {
                 l.onMap(o.put("id", "").put("name", "").put("mb", 0).put("state", "idle").put("problem", at == null ? "" : "place").put("usb", false).put("done", 0).put("total", 0).toString());
@@ -575,7 +632,7 @@ public final class MapUpdate {
             }
             long[] own = Region.header(files.file(region));
             if (region == local) for (Region r : here) choices.put(new JSONObject().put("id", r.id).put("name", r.name()).put("mb", r.mb));
-            File stick = files.usb(region); long[] usb = stick == null ? null : Region.header(stick);        // null if the drive has just been pulled out
+            MapFiles.Found f = stick.get(region.id); long[] usb = f == null ? null : f.head;
             version(o, region, own).put("away", region != local).put("lat", region.lat()).put("lon", region.lon()).put("state", state).put("problem", problem)
                     .put("usb", usb != null && (own == null || usb[0] > own[0])).put("done", done).put("total", total).put("lack", lack).put("other", problem.equals("space") ? other : "");
             l.onMap(o.toString());

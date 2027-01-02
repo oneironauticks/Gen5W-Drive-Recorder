@@ -9,10 +9,12 @@ There are 401 maps. Most countries have one each. Large ones such as the US, Ger
 
 The car has two storages for maps, and the app uses both:
 
-| Storage | Size | Free on the test car | The app always leaves |
+| Storage | Size | Free on the test car | Reserved |
 |---|---|---|---|
-| `/data` | 1 GiB, shared by all apps | About 840 MB | 100 MB |
-| `/oem_data` | 1 GiB, shared with stock files and NEMESIS | About 530 MB | 200 MB |
+| `/data` | 1 GiB, shared by all apps | About 840 MB | 105 MB |
+| `/oem_data` | 1 GiB, shared with stock files and NEMESIS | About 530 MB | 210 MB |
+
+The app never puts maps in the reserved space. When `/data` is almost full, the car warns that storage is low and clears app caches. On `/oem_data`, NEMESIS needs room for its own files.
 
 A new map goes to the storage with more room left, unless you [choose one yourself](#choose-the-storage). One map can't be split between the two. If there is no room, the app tells you how much to free up.
 
@@ -21,7 +23,17 @@ A new map goes to the storage with more room left, unless you [choose one yourse
 During an update the old map stays until the new one is ready, so the car needs room for both. If there isn't enough, delete the old map first and download it again.
 
 ## Manage and delete maps
-The Map screen shows how much is free on each storage. The purple part of the bar is maps, and the gray part is everything else. The app counts 1 MB as 1,000,000 bytes, so its numbers can be about 5% higher than in other tools.
+The Map screen shows each storage as a bar:
+
+| Part of the bar | Meaning |
+|---|---|
+| Purple | Your maps |
+| Light purple | Maps still to come |
+| Gray | Everything else on that storage |
+| Striped | Reserved space |
+| Orange | How much is missing when a map doesn't fit |
+
+The number above the bar is how much you can still use for maps. The reserved space is already taken off. The app counts 1 MB as 1,000,000 bytes, so its numbers can be about 5% higher than in other tools.
 
 Press "Manage maps" to see every map in the car with its date, size and storage. The map marked "Here" covers where you are now, and "New version" means there is an update. Press a map to open its page. There you can update it, [move it](#move-a-map) to the other storage or delete it. "More maps" lets you [download maps of other places](#download-maps-of-other-places).
 
@@ -42,18 +54,18 @@ If you have several maps, the app shows them all together, even if they are on d
 Under "Manage maps", "New maps go to" sets where the next map is stored:
 
 - "Auto" uses the storage with more room left. This is the default.
-- "/data" or "/oem_data" always uses that one, for Wi-Fi downloads and for maps from USB. "Up to" shows the size of the largest map that still fits.
+- "/data" or "/oem_data" always uses that one, for Wi-Fi downloads and for maps from USB.
 
 If the storage you chose is full, the app doesn't switch by itself. When the map fits on the other storage, a button such as "Use /data" appears on the Map screen. It stores only that map there, and your choice stays the same.
 
-An installation from USB with NEMESIS follows your choice too. It can't ask, so it skips a map that doesn't fit. Make room, then copy the map from USB in the app.
+An installation from USB with NEMESIS follows your choice too. It can't ask, so it skips a map that doesn't fit. Make room, then [copy the map in the app](#copy-maps-in-the-app).
 
 ## Move a map
 1. Under "Manage maps", press the map.
 2. Press "Move to /data" or "Move to /oem_data". The button shows the storage the map will go to.
 
 - The app copies the map, compares the copy with the original, and then deletes the original. If the power goes off in between, the map is still there.
-- The other storage needs room for the whole map. If it's too full, you can't press the button, and it shows how much space is missing. The app keeps some space free for the car, so this can happen even if the map is smaller than the free space. You don't need Wi-Fi.
+- The other storage needs room for the whole map. If it's too full, you can't press the button. It then shows how much space is missing, with a bar below it that shows what takes up the room. You don't need Wi-Fi.
 - While one map is being moved, you can't move, update or download another.
 
 If a car has only one usable storage, "New maps go to" and the move button don't appear.
@@ -73,7 +85,7 @@ You can pick maps for a trip ahead of time, several at once.
 4. Press "Download". The maps download one after another in the order you ticked them.
 
 - The place you are in now comes first and is marked "Here". Inside a large country you are in, the other states follow from the nearest to the farthest. Everything else is sorted by name.
-- The bottom line shows how many maps you ticked, their total size and whether they fit. "No room" marks a map that is larger than the space left.
+- The bars at the bottom show how full the storages will be with the maps you ticked. "No room" marks a map that doesn't fit. You can still tick it to see how much space is missing, but "Download" works only when everything you ticked fits.
 - New maps go to the storage you set under [New maps go to](#choose-the-storage).
 - You need Wi-Fi to press "Download". On a phone hotspot the maps use your phone's data.
 
@@ -88,17 +100,35 @@ You can pick maps for a trip ahead of time, several at once.
 
 This screen hasn't been tested in a car yet.
 
-## Install from USB
-To get a map file, click its size in the [map list](Map-list). The map of South Korea is also in the [latest release](../releases/latest).
+## Maps from USB
+To get a map file, click its size in the [map list](Map-list) or use the [build tool](#pick-maps-with-the-build-tool). The map of South Korea is also in the [latest release](../releases/latest).
 
+### Copy maps in the app
+A USB drive with nothing but map files on it is enough. You need neither Wi-Fi nor NEMESIS.
+
+1. Copy the map files to the top level of the USB drive, or to a folder called `map` on it.
+2. Plug the drive into the car. On the Map screen, press "Manage maps", then "Copy from USB".
+3. New maps that fit are already ticked. Change the ticks if you like, then press "Copy".
+4. Leave the drive plugged in until the app says you can remove it.
+
+- The file names don't matter. The app recognizes a map by the area stored in the file.
+- "Stored" means the car already has this version or a newer one. A "New version" replaces the map in the car.
+- "No room" marks a map that doesn't fit. You can still tick it to see how much space is missing.
+- "Incomplete file" means the file was cut off. Copy it to the USB drive again on your computer. "Can't be used" means it isn't one of the 401 maps.
+- If a download is running, it waits until the maps from USB are copied and then carries on.
+- "Stop" ends the copying, and the maps copied so far stay in the car. If you turned the car off in between, copy the rest again.
+
+If the drive has the map for where you are, you can also press "Copy from USB" on the Map screen itself.
+
+This hasn't been tested in a car yet.
+
+### Install maps along with the app
 Put the map files at the top level of the USB drive, next to `NEMESIS.data` and the zip file, and install as usual. The maps are installed along with the app.
 
 - Keep the original file names, such as `south-korea.map`. The only exception is the US state of Georgia. Its file has the same name as the country's, so rename it to `us-georgia.map`.
 - Maps that are already in the car stay as they are.
 - Maps are copied in order of file name. If one doesn't fit, it is skipped and the app is installed anyway.
 - If a map file was cut off, for example because the USB drive was pulled out too early on the computer, the app deletes it when it opens. Copy the file to the USB drive again and reinstall.
-
-You can also add a map later. Plug in a USB drive that has the map for where you are, and press "Copy from USB" on the Map screen. This button hasn't been tested in a car yet.
 
 ## Pick maps with the build tool
 The build tool can also download map files to your computer. For this it needs only Python (see [Setting up your computer](Setting-up-your-computer)).
@@ -122,7 +152,7 @@ Go into a region and add countries or states one at a time. You can't download a
 - Your picks stay when you move to another region. After each one the tool shows the total size, and it warns you when the total goes over 1000 MB.
 - `*` marks maps you already have. `!` marks a single map over 700 MB.
 - `georgia` is both a country and a US state, so the tool asks which one you mean. You can skip the question by typing `europe/georgia` for the country or `us-georgia` for the state.
-- Downloaded maps stay in the `map` folder next to `native`. You can copy them from there straight to a USB drive.
+- Downloaded maps stay in the `map` folder next to `native`. Put the files, or the whole folder, on a USB drive and [copy them in the app](#copy-maps-in-the-app).
 - You can't get less than one whole map, for example only part of California.
 
 ## Updates

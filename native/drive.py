@@ -205,6 +205,7 @@ def fetch(r):
 def get(*words):
     if not words: raise Stop('받을 지도나 지역을 적는다. 예: get switzerland new-york, get europe. 지역 목록은 --help')
     rs = pick(words); heavy(rs); room([r for r in rs if not whole(file(r))]); [fetch(r) for r in rs]
+    print('차에 넣기: 지도 파일을 USB 맨 위에 복사해 차에 꽂고, 앱의 "지도 관리"에서 "USB에서 가져오기"를 누른다')
 
 # ---- asking ----
 def answer(question):

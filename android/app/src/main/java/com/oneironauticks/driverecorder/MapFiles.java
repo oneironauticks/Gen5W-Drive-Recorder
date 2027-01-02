@@ -7,7 +7,9 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -15,7 +17,7 @@ import java.util.TreeSet;
  * Where the map files are: one per country, named <country>.map, in one of two folders. A new map goes to the storage chosen on the screen, or else to the one with more room.
  * big: /oem_data/<app ID>, a partition of 1 GiB that the stock software and NEMESIS share. Some cars may not let us use it.
  * home: maps/ in the app folder, on /data, 1 GiB that all apps share.
- * On a USB drive, <country>.map is in the top folder.
+ * On a USB drive the maps are in the top folder or in a folder called map, as the build tool makes it. Their names do not matter.
  */
 final class MapFiles {
     private static final String END = ".map", PART = ".part", USB = ".usb";
@@ -24,10 +26,10 @@ final class MapFiles {
     /** Where USB drives are mounted, and the large partition. Tests change these. */
     static String[] roots = { "/storage", "/mnt" };
     static File oem = new File("/oem_data");
-    private final File home, big;
+    private final Context app; private final File home, big;
     /** The storage chosen for new maps, "" for the one with more room. once = only for the next map, chosen when the first choice was full. */
     volatile String into = "", once = "";
-    MapFiles(Context c) { home = new File(c.getFilesDir(), "maps"); big = new File(oem, c.getPackageName()); }
+    MapFiles(Context c) { app = c; home = new File(c.getFilesDir(), "maps"); big = new File(oem, c.getPackageName()); }
 
     File home() { home.mkdirs(); return home; }
     /** The map of this country, or the place where it would be. */
@@ -44,14 +46,16 @@ final class MapFiles {
     long bytes(String id) { long n = 0; for (File f : all(id)) n += f.length(); return n; }
     /** Which storage the map is in, or else what is left of a download. */
     String storage(String id) { for (File f : all(id)) if (f.length() > 0) return f.getParentFile().equals(big) ? BIG : HOME; return HOME; }
+    /** In which storage a new file of this map was begun: a copy, or else a download. "" if there is none. */
+    String begun(String id, boolean copy) { for (File d : new File[] { big, home }) if (new File(d, id + (copy ? USB : PART)).length() > 0) return d.equals(big) ? BIG : HOME; return ""; }
     /** Deletes the map and everything unfinished. false if something is still there. */
     boolean delete(String id) { boolean ok = true; for (File f : all(id)) ok &= f.delete() || !f.exists(); return ok; }
     private File[] all(String id) { return new File[] { new File(big, id + END), new File(home, id + END), new File(big, id + PART), new File(home, id + PART), new File(big, id + USB), new File(home, id + USB) }; }
 
-    /** One of the two storages as shown on the screen, in bytes: free, the whole size, what our maps take, and how much more they may take. */
+    /** One of the two storages as shown on the screen, in bytes: free, the whole size, what our maps take, and how much more they may take (below 0 if something already uses what should stay free). */
     static final class Storage {
         final String name; final long free, total, maps, spare;
-        Storage(String name, long free, long total, long maps, long spare) { this.name = name; this.free = free; this.total = total; this.maps = maps; this.spare = Math.max(0, spare); }
+        Storage(String name, long free, long total, long maps, long spare) { this.name = name; this.free = free; this.total = total; this.maps = maps; this.spare = spare; }
     }
     private static final String BIG = "/oem_data", HOME = "/data";
     /** Both storages. Only /data if this car does not let us use the other one. */
@@ -119,12 +123,36 @@ final class MapFiles {
     private static List<File> usbDirs() {
         List<File> l = new ArrayList<>();
         l.add(Environment.getExternalStorageDirectory());
-        for (String root : roots) { l.add(new File(root)); File[] subs = new File(root).listFiles(); if (subs != null) for (File s : subs) l.add(s); }
+        for (String root : roots) { l.add(new File(root)); File[] subs = new File(root).listFiles(); if (subs != null) for (File s : subs) { l.add(s); l.add(new File(s, "map")); } }
         return l;
     }
-    /** A complete map of this country on a connected USB drive (or shared storage). null if there is none. */
-    File usb(Region r) { for (File d : usbDirs()) { File f = new File(d, r.id + END); if (Region.header(f) != null) return f; } return null; }
-    Set<String> onUsb() { Set<String> s = new HashSet<>(); for (File d : usbDirs()) s.addAll(ids(d)); return s; }
+    /** A map file on a connected USB drive (or shared storage): which map it is (null: not on the list), date and size from its header (null: the file is cut off), and its real size. */
+    static final class Found {
+        final File file; final Region map; final long[] head; final long size;
+        Found(File file, Region map, long[] head) { this.file = file; this.map = map; this.head = head; size = file.length(); }
+    }
+    /** The maps on the connected USB drives by id (those that are not on the list by path). Of the same map only the newest. Other files that end in .map are left out. */
+    Map<String, Found> stick() {
+        Map<String, Found> l = new LinkedHashMap<>();
+        for (File d : usbDirs()) for (String name : ids(d)) {
+            File f = new File(d, name + END);
+            long[] head = Region.header(f);
+            if (head == null && !Region.broken(f)) continue;
+            Region r = Region.of(app, f);
+            if (r == null) r = Region.byId(app, name);
+            if (r == null && head == null) continue;
+            String key = r == null ? f.getPath() : r.id;
+            Found was = l.get(key);
+            if (was == null || head != null && (was.head == null || head[0] > was.head[0])) l.put(key, new Found(f, r, head));
+        }
+        return l;
+    }
+    /** For the log: the connected USB drives, and whether we may read them. */
+    static String drives() {
+        StringBuilder b = new StringBuilder();
+        for (File d : usbDirs()) if (d.getName().startsWith("usb") && d.isDirectory()) b.append(' ').append(d).append(d.list() == null ? " (not readable)" : "");
+        return b.toString();
+    }
 
     private static Set<String> ids(File d) { return ids(d, END); }
     private static Set<String> ids(File d, String end) {

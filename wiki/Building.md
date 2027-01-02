@@ -26,7 +26,7 @@ Copy the files in this folder to the top level of the USB drive and install with
 | `build` | Makes the files for the USB drive. It asks whether to include maps |
 | `check` | Checks that you have everything you need. Start with this on a new computer |
 | `maps europe` | Shows the countries or states in a region with their sizes. Without a name, it shows every map. `*` marks maps you already have |
-| `get switzerland new-york` | Downloads maps without building. A map you already have is downloaded again only if there is a newer version |
+| `get switzerland new-york` | Downloads maps without building, for example to [copy them in the app](Maps#copy-maps-in-the-app). A map you already have is downloaded again only if there is a newer version |
 | `key` | Creates the [signing key](Signing-key). `build` does this for you, so you rarely need it |
 | `--help` | Shows the commands and the list of regions |
 
