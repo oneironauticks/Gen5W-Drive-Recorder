@@ -1,0 +1,23 @@
+[
+{"path": "asia", "name": "아시아", "en": "Asia"},
+{"path": "asia/japan", "name": "일본", "en": "Japan"},
+{"path": "asia/china", "name": "중국", "en": "China"},
+{"path": "asia/india", "name": "인도", "en": "India"},
+{"path": "asia/indonesia", "name": "인도네시아", "en": "Indonesia"},
+{"path": "australia-oceania", "name": "오세아니아", "en": "Australia and Oceania"},
+{"path": "europe", "name": "유럽", "en": "Europe"},
+{"path": "europe/germany", "name": "독일", "en": "Germany"},
+{"path": "europe/france", "name": "프랑스", "en": "France"},
+{"path": "europe/italy", "name": "이탈리아", "en": "Italy"},
+{"path": "europe/spain", "name": "스페인", "en": "Spain"},
+{"path": "europe/netherlands", "name": "네덜란드", "en": "Netherlands"},
+{"path": "europe/united-kingdom", "name": "영국", "en": "United Kingdom"},
+{"path": "russia", "name": "러시아", "en": "Russia"},
+{"path": "north-america", "name": "북아메리카", "en": "North America"},
+{"path": "north-america/us", "name": "미국", "en": "United States"},
+{"path": "north-america/canada", "name": "캐나다", "en": "Canada"},
+{"path": "central-america", "name": "중앙아메리카", "en": "Central America"},
+{"path": "south-america", "name": "남아메리카", "en": "South America"},
+{"path": "south-america/brazil", "name": "브라질", "en": "Brazil"},
+{"path": "africa", "name": "아프리카", "en": "Africa"}
+]

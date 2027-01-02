@@ -50,3 +50,18 @@ Two more checks compare the app with files that not every computer has. If the f
 Upload the files from the build separately, just as they are. People who download them copy them to the top level of the USB drive without unzipping anything. The file names must not change. A file called `NEMESIS (1).data`, for example, won't install.
 
 If you include map files, credit [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) in the release description and link to the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+
+## Build gen5w-maps
+[gen5w-maps](Maps#download-maps-with-gen5w-maps) is a separate program written in Go, with its own version number. To build it you need [Go](https://go.dev/dl/) 1.27 or later and nothing else from this page.
+```bash
+cd gen5w-maps
+go test .
+go build .
+./pack.sh
+```
+`pack.sh` makes the files for a release in `gen5w-maps/dist`. It only runs on a Mac, because it joins the Intel and Apple silicon programs into one file and signs it.
+
+- `regions.json` and `areas.json` in this folder are copies of the files in `android/app/src/main/assets/map`. If you change the list in the app, copy them again. The test fails if they differ.
+- GitHub runs the tests on Windows, macOS and Linux whenever the program or the list of maps changes.
+- Give its release the tag `maps-1.0.0`, with the current version number, and turn off "Set as the latest release". The links to the app depend on that label.
+- The version is in `main.go`. When you change it, change the download links in the README and on the [Maps](Maps) page too.

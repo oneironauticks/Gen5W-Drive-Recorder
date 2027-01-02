@@ -1,0 +1,112 @@
+# Tests gen5w-maps, the program that downloads maps, on every kind of computer it is made for.
+name: gen5w-maps
+
+on:
+  push:
+    branches: [dev, main]
+    paths: &paths
+      - 'gen5w-maps/**'
+      - 'android/app/src/main/assets/map/**'
+      - '.github/workflows/gen5w-maps.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: gen5w-maps
+
+jobs:
+  pack:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: gen5w-maps/go.mod
+          cache: false
+      - name: Make the files of a release
+        run: |
+          go version
+          ./pack.sh
+          shasum -a 256 dist/*/gen5w-maps*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gen5w-maps
+          path: gen5w-maps/dist/gen5w-maps-*
+          retention-days: 7
+
+  test:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { computer: windows-latest, file: gen5w-maps-windows.zip }
+          - { computer: windows-11-arm, file: gen5w-maps-windows.zip }
+          - { computer: macos-latest, file: gen5w-maps-macos.tar.gz }
+          - { computer: macos-15-intel, file: gen5w-maps-macos.tar.gz }
+          - { computer: ubuntu-latest, file: gen5w-maps-linux-x64.tar.gz }
+          - { computer: ubuntu-24.04-arm, file: gen5w-maps-linux-arm64.tar.gz }
+    runs-on: ${{ matrix.computer }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: gen5w-maps/go.mod
+          cache: false
+
+      # a file that the system takes for a USB drive
+      - name: Plug in a USB drive (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          truncate -s 200M "$RUNNER_TEMP/usb.img"
+          mkfs.vfat -F 32 -n "MY USB" "$RUNNER_TEMP/usb.img"
+          sudo mkdir -p "/media/$USER/MY USB"
+          sudo mount -o "loop,uid=$(id -u),gid=$(id -g)" "$RUNNER_TEMP/usb.img" "/media/$USER/MY USB"
+          echo "GEN5W_USB=/media/$USER/MY USB" >> "$GITHUB_ENV"
+      - name: Plug in a USB drive (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil create -size 200m -fs FAT32 -volname "MY USB" "$RUNNER_TEMP/usb.dmg"
+          hdiutil attach "$RUNNER_TEMP/usb.dmg"
+          echo "GEN5W_USB=/Volumes/MY USB" >> "$GITHUB_ENV"
+      - name: Plug in a USB drive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $disk = "$env:RUNNER_TEMP\usb.vhd"
+          "create vdisk file=""$disk"" maximum=200", "select vdisk file=""$disk""", "attach vdisk", "create partition primary", 'format fs=fat32 label="MY USB" quick', "assign letter=U" | Set-Content "$env:RUNNER_TEMP\usb.txt"
+          diskpart /s "$env:RUNNER_TEMP\usb.txt"
+          "GEN5W_USB=U:\" >> $env:GITHUB_ENV
+
+      - name: Run the tests
+        run: |
+          go vet .
+          go test -v .
+
+      # the same file people download, unpacked the way the README says
+      - uses: actions/download-artifact@v8
+        with:
+          name: gen5w-maps
+          path: ${{ runner.temp }}/files
+      - name: Start the packed program
+        run: |
+          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          file="$RUNNER_TEMP/files/${{ matrix.file }}"
+          case "$file" in
+            *.zip) unzip "$file" ;;
+            *) cat "$file" | tar xz gen5w-maps ;;
+          esac
+          ls -l
+          ./gen5w-maps --help
+          ./gen5w-maps list japan
+      - name: Download a small map from the real server
+        continue-on-error: true   # the server may be down
+        run: |
+          cd "$RUNNER_TEMP/try"
+          ./gen5w-maps get monaco --to "$GEN5W_USB"
+          ls -l "$GEN5W_USB"

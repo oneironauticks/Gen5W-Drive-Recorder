@@ -101,7 +101,7 @@ You can pick maps for a trip ahead of time, several at once.
 This screen hasn't been tested in a car yet.
 
 ## Maps from USB
-To get a map file, click its size in the [map list](Map-list) or use the [build tool](#pick-maps-with-the-build-tool). The map of South Korea is also in the [latest release](../releases/latest).
+To get a map file, click its size in the [map list](Map-list). To get several at once, use [gen5w-maps](#download-maps-with-gen5w-maps). The map of South Korea is also in the [latest release](../releases/latest).
 
 ### Copy maps in the app
 A USB drive with nothing but map files on it is enough. You need neither Wi-Fi nor NEMESIS.
@@ -110,7 +110,7 @@ A USB drive with nothing but map files on it is enough. You need neither Wi-Fi n
 
 The maps and the free space in the picture are only examples.
 
-1. Copy the map files to the top level of the USB drive, or to a folder called `map` on it.
+1. Copy the map files to the top level of a USB drive, or to a folder called `map` on it. The drive has to be formatted as FAT32 or exFAT.
 2. Plug the drive into the car. On the Map screen, press "Manage maps", then "Copy from USB".
 3. New maps that fit are already ticked. Change the ticks if you like, then press "Copy".
 4. Leave the drive plugged in until the app says you can remove it.
@@ -133,8 +133,56 @@ Put the map files at the top level of the USB drive, next to `NEMESIS.data` and 
 - Maps are copied in order of file name. If one doesn't fit, it is skipped and the app is installed anyway.
 - If a map file was cut off, for example because the USB drive was pulled out too early on the computer, the app deletes it when it opens. Copy the file to the USB drive again and reinstall.
 
+## Download maps with gen5w-maps
+`gen5w-maps` is a command line program for macOS 13 or later, Windows 10 or later, and Linux. It downloads the maps you pick and saves them to a USB drive or a folder. You don't need to install anything else.
+
+### Start it
+On macOS, paste this line into Terminal:
+```bash
+curl -fL https://github.com/oneironauticks/Gen5W-Drive-Recorder/releases/download/maps-1.0.0/gen5w-maps-macos.tar.gz | tar xz gen5w-maps && ./gen5w-maps
+```
+On Linux, replace `macos` in the line with `linux-x64`, or with `linux-arm64` on an ARM computer.
+
+On Windows, download [gen5w-maps-windows.zip](../releases/download/maps-1.0.0/gen5w-maps-windows.zip), extract it and double-click `gen5w-maps.exe`.
+
+The program stays in the folder where you ran the line. To start it again later, type `./gen5w-maps` in that folder. The files for all systems are on its [release page](../releases/tag/maps-1.0.0).
+
+### Pick maps
+The program lists the regions with numbers. Go into a region and add the maps you want. When you are done, press Enter and choose the USB drive.
+
+| What you type | What happens |
+|---|---|
+| A number or a name | Opens a region, or adds a map. Type the map again to take it out |
+| `1 3` or `norway, austria` | Adds several maps at once |
+| `b` | Goes back |
+| Enter | Finishes, once you have added a map |
+
+- Your picks stay when you go to another region. After each one the program shows the total size, and it tells you if the maps won't all fit in the car.
+- USB drives are listed with their format and free space. You can also choose the current folder, or type the path of another folder.
+- If a download breaks off, run the same command again. It carries on from there.
+- When the download is finished, eject the USB drive and [copy the maps in the app](#copy-maps-in-the-app).
+
+### Use it without the lists
+If you know the names of the maps, type them after `get`. The names are in the [map list](Map-list).
+
+| Command | What it does |
+|---|---|
+| `gen5w-maps get kansai kanto` | Downloads these maps. A map that is already in the folder is downloaded again only if there is a newer version |
+| `gen5w-maps get europe` | Lists the countries in Europe to pick from |
+| `gen5w-maps get kansai --to /Volumes/USB` | Saves the map there without asking. On Windows, use a path such as `E:\` |
+| `gen5w-maps list japan` | Shows the maps in Japan and their sizes. Without a name, it shows the regions |
+| `gen5w-maps --help` | Shows the commands and the regions |
+
+Type `./gen5w-maps` on macOS and Linux, and `.\gen5w-maps` on Windows, if you are in the folder where the program is.
+
+### If your computer blocks it
+The program doesn't have a paid signature, so your computer may stop it the first time.
+
+- macOS stops it only if you downloaded the file with a browser. Open System Settings > Privacy & Security and press "Open Anyway", or use the line above.
+- If Windows shows "Windows protected your PC", click "More info" and then "Run anyway". On Windows 11 with Smart App Control turned on, it may not start at all. Use the [map list](Map-list) then.
+
 ## Pick maps with the build tool
-The build tool can also download map files to your computer. For this it needs only Python (see [Setting up your computer](Setting-up-your-computer)).
+If you build the app yourself, the build tool can download maps too. For this it needs only Python (see [Setting up your computer](Setting-up-your-computer)).
 ```bash
 cd native
 ./drive.py --help                    # commands and the list of regions
@@ -163,7 +211,9 @@ The app looks for newer maps when the car connects to Wi-Fi, and once a day whil
 
 The update starts only when you press "Update". The server has no partial updates, so the app downloads the whole map again. You can keep using the current map in the meantime. The app replaces it once the new one has been downloaded and checked.
 
-On your computer, `./drive.py get` followed by the name of a map downloads it again only if there is a newer version.
+On your computer, `gen5w-maps get` followed by the name of a map downloads it again only if there is a newer version.
 
 ## Where the maps come from
 [Mapsforge](https://download.mapsforge.org/maps/v5/) makes the map files from [OpenStreetMap](https://www.openstreetmap.org/copyright) data. © OpenStreetMap contributors, ODbL.
+
+The app downloads them from the Mapsforge server. `gen5w-maps` tries a [mirror](https://ftp-stud.hs-esslingen.de/pub/Mirrors/download.mapsforge.org/) at Esslingen University in Germany first, and uses the Mapsforge server if the mirror doesn't have the newest version.

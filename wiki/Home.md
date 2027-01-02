@@ -13,7 +13,7 @@ The [README](../#readme) explains what the app does and how to install it. This 
 ## Maps
 | Page | What is in it |
 |---|---|
-| [Maps](Maps) | How to get maps over Wi-Fi or USB, how much fits in the car, how to delete maps, how to pick countries and states, and how updates work |
+| [Maps](Maps) | How to get maps over Wi-Fi or USB, how to download several at once on a computer, how much fits in the car, how to delete maps, and how updates work |
 | [Map list](Map-list) | The name, size and download link of every map, by region |
 
 ## Building

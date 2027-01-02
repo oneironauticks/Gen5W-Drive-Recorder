@@ -1,8 +1,8 @@
 English | [한국어](지도-목록)
 
-These are the 401 maps the app can use. Click the size of a map to download it from the map server. You always get the newest version.
+These are the 401 maps the app can use. Click the size of a map to download it from the map server. You always get the newest version. To download several maps at once, use [gen5w-maps](Maps#download-maps-with-gen5w-maps).
 
-Use the name in the second column in commands, for example `./drive.py get norway`. If you install a map along with the app, its file needs that name too, for example `norway.map`. The [Maps](Maps) page explains the other ways to get maps and how to install them.
+Use the name in the second column in commands, for example `gen5w-maps get norway`. If you install a map along with the app, its file needs that name too, for example `norway.map`. The [Maps](Maps) page explains the other ways to get maps and how to install them.
 
 A size in **bold** is over 700 MB, so that map may not fit in the car. Sizes change a little with every update.
 

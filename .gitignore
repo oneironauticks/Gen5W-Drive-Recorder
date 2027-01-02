@@ -3,6 +3,7 @@
 /native/build/
 /native/app/build/
 /native/dist/
+/gen5w-maps/dist/
 __pycache__/
 
 # downloaded maps

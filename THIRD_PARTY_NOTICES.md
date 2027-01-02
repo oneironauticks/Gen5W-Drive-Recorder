@@ -44,12 +44,14 @@ Copyright (c) 2021, Kil Hyung-jin. Pretendard is built from Inter by Rasmus Ande
 
 ## Map data
 - The maps the app shows and downloads are made by [Mapsforge](https://download.mapsforge.org/) from OpenStreetMap data.
-- The region borders in `android/app/src/main/assets/map` (`borders.bin`, and the areas in `regions.json`) come from [Geofabrik](https://download.geofabrik.de/), which makes them from OpenStreetMap data. These two files are available under the same license as that data, not under the MIT License.
+- The region borders in `android/app/src/main/assets/map` (`borders.bin`, and the areas in `regions.json`) come from [Geofabrik](https://download.geofabrik.de/), which makes them from OpenStreetMap data. These two files, and the copy of `regions.json` in `gen5w-maps`, are available under the same license as that data, not under the MIT License.
 
 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/)
 
 ## In this repository only
 The Gradle wrapper in `native/gradle/wrapper`, `native/gradlew` and `native/gradlew.bat` is under the [Apache License 2.0](licenses/Apache-2.0.txt). Copyright 2015 the original authors. It is used for building and is not part of the app.
+
+`gen5w-maps`, the program that downloads maps to a computer, is not part of the app either. It is written in [Go](https://go.dev), and its release files contain Go's standard library and runtime. Copyright 2009 The Go Authors, BSD 3-Clause License. The text is in the `LICENSE.txt` that comes with the program.
 
 ## License texts
 The LGPL, GPL and Apache texts are in the [licenses](licenses) folder. The shorter ones follow.

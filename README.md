@@ -66,13 +66,25 @@ The app is marked as compatible only with the head units in this table. On any o
 2. Copy the files to the top level of the USB drive. **Don't unzip the zip file.**
 3. Plug the USB drive into the car and install with NEMESIS. In the app list, it is called "Gen5W Drive Recorder".
 
-You can also add maps in the app, for where you are or for any other region. Download them over Wi-Fi, or copy them from a USB drive with map files on it. The [Maps](../../wiki/Maps) page explains how to get map files and how much fits in the car.
-
 Updating keeps your recordings and maps. **Uninstalling the app also deletes your recordings and the maps stored in it.**
+
+## Getting maps
+You can add maps at any time, for where you are or for any other region. Over Wi-Fi, the app downloads them itself. To bring them on a USB drive, get the map files on your computer first:
+
+- For one map, click its size in the [map list](../../wiki/Map-list).
+- For several at once, use [gen5w-maps](../../releases/tag/maps-1.0.0), a command line program for macOS, Linux and Windows. You pick countries or states from a list, and it saves the maps to your USB drive. You don't need to install anything else.
+
+On macOS, paste this line into Terminal. It downloads the program and starts it:
+```bash
+curl -fL https://github.com/oneironauticks/Gen5W-Drive-Recorder/releases/download/maps-1.0.0/gen5w-maps-macos.tar.gz | tar xz gen5w-maps && ./gen5w-maps
+```
+On Linux, replace `macos` in the line with `linux-x64`, or with `linux-arm64` on an ARM computer. On Windows, download [gen5w-maps-windows.zip](../../releases/download/maps-1.0.0/gen5w-maps-windows.zip), extract it and double-click `gen5w-maps.exe`.
+
+Then plug the USB drive into the car, press "Manage maps" on the Map screen and then "Copy from USB". The [Maps](../../wiki/Maps) page has the details, such as how much fits in the car and what to do if your computer blocks the program.
 
 ## Privacy
 - Your routes and recordings are stored only in the car. They leave it only when you share them.
-- The only server the app connects to is the map server (`download.mapsforge.org`). It doesn't send your location there, but the server can see which map you download.
+- The only server the app connects to is the map server (`download.mapsforge.org`). It doesn't send your location there, but the server can see which map you download. `gen5w-maps` on your computer connects only to that server and to a mirror of it (`ftp-stud.hs-esslingen.de`).
 - To show guidance and speed limits on the map, the app reads the messages sent to the instrument cluster from the car's system log. On Korean firmware, it also reads what the stock map writes there about cameras. It never saves or shares the road names.
 
 ## Building
@@ -102,6 +114,7 @@ You can find the details in the [wiki](../../wiki/Home).
 | AndroidSVG | Apache 2.0 |
 | SLF4J, kXML 2 | MIT |
 | Pretendard (modified) | SIL OFL 1.1 |
+| Go (in `gen5w-maps`) | BSD 3-Clause |
 
 ## License
 The app's own code is under the [MIT License](LICENSE). The libraries, font and map data keep their own licenses. [Third-party notices](THIRD_PARTY_NOTICES.md) lists all of them with their copyright and license texts. In the car, press "Open-source licenses" on the Map screen to read the same texts.
